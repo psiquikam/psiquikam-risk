@@ -1,0 +1,104 @@
+@startuml
+hide circle
+skinparam linetype ortho
+entity users {
+  * id : UUID <<PK>>
+  --
+  email : varchar(254) <<UQ>>
+  password_hash : varchar(512)
+  status : varchar(20)
+  adult_attested_at : timestamptz
+  email_verified_at : timestamptz
+  created_at : timestamptz
+  updated_at : timestamptz
+}
+entity auth_sessions {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  refresh_token_hash : char(64) <<UQ>>
+  csrf_token_hash : char(64)
+  expires_at : timestamptz
+  revoked_at : timestamptz
+}
+entity email_action_tokens {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  token_hash : char(64) <<UQ>>
+  purpose : varchar(30)
+  expires_at : timestamptz
+  consumed_at : timestamptz
+}
+entity consent_events {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  scope : varchar(16)
+  action : varchar(12)
+  notice_version : varchar(64)
+  purposes : json
+  notice_sha256 : char(64)
+  recorded_at : timestamptz
+}
+entity user_profiles {
+  * user_id : UUID <<PK, FK>>
+  --
+  date_of_birth : date
+  sex_for_reference_model : varchar(16)
+  country_code : char(2)
+  smoking_status : varchar(16)
+  hypertension : boolean
+  diabetes : boolean
+  chronic_kidney_disease : boolean
+}
+entity health_conditions {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  code : varchar(64)
+  display_name : varchar(160)
+  status : varchar(24)
+  source : varchar(24)
+}
+entity cardiovascular_events {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  event_type : varchar(40)
+  event_date : date
+  source : varchar(24)
+}
+entity observations {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  code : varchar(48)
+  value : numeric(14,4)
+  unit : varchar(24)
+  observed_at : timestamptz
+  source : varchar(32)
+  archived_at : timestamptz
+}
+entity audit_events {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  action : varchar(80)
+  resource_type : varchar(48)
+  resource_id : varchar(64)
+  outcome : varchar(16)
+  occurred_at : timestamptz
+}
+users ||--o{ auth_sessions
+users ||--o{ email_action_tokens
+users ||--o{ consent_events
+users ||--o| user_profiles
+users ||--o{ health_conditions
+users ||--o{ cardiovascular_events
+users ||--o{ observations
+users ||--o{ audit_events
+note bottom
+RLS: consent_events, user_profiles, health_conditions,
+cardiovascular_events, observations and audit_events.
+@enduml

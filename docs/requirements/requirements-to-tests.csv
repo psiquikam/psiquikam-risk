@@ -1,0 +1,35 @@
+requirement_id,test_ids,implementation_reference,coverage_status
+FR-ACC-001,AUTH-001;AUTH-002,backend/app/api/auth.py;backend/app/domain/validation.py,Unit and API tests planned
+FR-ACC-002,AUTH-003,backend/app/api/auth.py,API test planned
+FR-ACC-003,AUTH-004,backend/app/security.py,Unit coverage
+FR-ACC-004,AUTH-005,backend/app/api/auth.py;frontend/src/App.tsx,Unit/API integration pending
+FR-ACC-005,AUTH-006,backend/app/api/auth.py,API test planned
+FR-ACC-006,AUTH-007,backend/app/security.py;backend/app/api/auth.py,Unit coverage for token; integration pending
+FR-ACC-007,AUTH-008,backend/app/api/common.py;backend/app/security.py,Unit CSRF coverage; integration pending
+FR-ACC-008,AUTH-009,backend/app/api/auth.py,API test planned
+FR-ACC-009,AUTH-010,backend/app/api/auth.py;backend/app/extensions.py,Integration pending
+FR-ACC-010,AUTH-010,backend/app/api/auth.py,API test planned
+FR-CON-001,PRIV-001,backend/app/notices.py;backend/app/api/auth.py,Implementation present
+FR-CON-002,PRIV-001,backend/app/models.py;backend/app/api/auth.py;backend/app/api/me.py,Implementation present
+FR-CON-003,PRIV-002,frontend/src/App.tsx;backend/app/api/me.py,Implementation present
+FR-CON-004,PRIV-003,backend/app/api/me.py,Implementation present
+FR-CON-005,PRIV-004,backend/app/models.py,Implementation present
+FR-CON-006,REL-001,backend/app/config.py,Unit validation to expand
+FR-PRO-001,PROF-001,backend/app/api/me.py;backend/app/api/common.py,Implementation present
+FR-PRO-002,PROF-002,backend/app/domain/validation.py,Unit coverage
+FR-PRO-003,PROF-003,backend/app/api/me.py,API test planned
+FR-PRO-004,PROF-004,backend/app/api/me.py,API test planned
+FR-PRO-005,PROF-005,backend/app/domain/validation.py,Unit coverage
+FR-PRO-006,PROF-006,backend/app/api/me.py,API test planned
+FR-OBS-001,OBS-001,backend/app/api/me.py;backend/app/domain/validation.py,Unit coverage
+FR-OBS-002,OBS-002,backend/app/domain/validation.py,Unit coverage
+FR-OBS-003,OBS-003,backend/app/api/me.py,Unit coverage
+FR-OBS-004,OBS-004,backend/app/domain/validation.py,Unit coverage
+FR-OBS-005,OBS-005,backend/app/api/me.py,API test planned
+FR-OBS-006,OBS-006,backend/app/api/me.py,API test planned
+FR-AUD-001,DB-004,backend/app/services.py;backend/app/api,Implementation present
+FR-AUD-002,DB-002;DB-003,backend/migrations/versions/0001_initial.py;backend/app/api/common.py,PostgreSQL integration pending
+FR-PWA-001,PWA-001,frontend/public/manifest.webmanifest;frontend/public/icons,Build/browser pending
+FR-PWA-002,PWA-002,frontend/public/sw.js;frontend/nginx.conf,Browser test pending
+FR-PWA-003,PWA-002,frontend/src/api.ts;frontend/src/App.tsx,Manual test pending
+NFR-DAT-001,DAT-001,frontend/src/App.tsx;docs/architecture/api/openapi.yaml,UI/browser test pending

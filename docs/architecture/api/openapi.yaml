@@ -1,0 +1,606 @@
+openapi: 3.1.0
+info:
+  title: Psiquikam Risk API
+  version: 0.1.0-dev
+  description: >-
+    API del Incremento 1 para cuenta, consentimiento opcional, perfil cardiovascular
+    declarado, antecedentes y observaciones longitudinales. No habilita cálculo de riesgo,
+    diagnóstico, alertas clínicas, triaje ni prescripción.
+servers:
+  - url: /api/v1
+    description: API de mismo origen
+security:
+  - BearerAuth: []
+tags:
+  - name: PublicAuth
+  - name: Authentication
+  - name: Account
+  - name: Consent
+  - name: Profile
+  - name: Events
+  - name: Conditions
+  - name: Observations
+paths:
+  /auth/privacy-notice:
+    get:
+      tags: [PublicAuth]
+      security: []
+      summary: Obtener aviso de tratamiento de cuenta
+      responses:
+        '200':
+          description: Aviso de cuenta y hash
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Notice'}
+  /auth/health-data-notice:
+    get:
+      tags: [PublicAuth]
+      security: []
+      summary: Obtener aviso opcional de datos de salud
+      responses:
+        '200':
+          description: Aviso de datos sensibles y hash
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Notice'}
+  /auth/register:
+    post:
+      tags: [PublicAuth]
+      security: []
+      summary: Registrar cuenta
+      description: Requiere mayoría de edad declarada y aceptación del aviso de cuenta. No autoriza datos de salud.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+      responses:
+        '202':
+          description: Instrucciones enviadas o solicitud procesada sin revelar existencia previa
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/verify-email:
+    post:
+      tags: [PublicAuth]
+      security: []
+      summary: Verificar correo mediante token de un solo uso
+      description: El token se recibe desde el fragmento URL y se envía en el cuerpo POST; no se transporta en la línea de solicitud GET.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string, minLength: 32, maxLength: 256}
+      responses:
+        '200':
+          description: Dirección verificada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Iniciar sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Access token emitido y cookies de sesión configuradas
+          headers:
+            Set-Cookie:
+              schema: {type: string}
+              description: Refresh HttpOnly y CSRF no HttpOnly; Secure obligatorio en producción.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessToken'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Renovar sesión y rotar refresh token
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Access token actualizado y refresh token rotado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessToken'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revocar la sesión actual
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Sesión revocada y cookies eliminadas
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /auth/request-password-reset:
+    post:
+      tags: [PublicAuth]
+      security: []
+      summary: Solicitar restablecimiento de contraseña
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        '202':
+          description: Respuesta no enumerativa
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/reset-password:
+    post:
+      tags: [PublicAuth]
+      security: []
+      summary: Restablecer contraseña y revocar sesiones previas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token: {type: string, minLength: 32, maxLength: 256}
+                new_password: {type: string, minLength: 12, maxLength: 256}
+      responses:
+        '200':
+          description: Contraseña restablecida
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /me:
+    get:
+      tags: [Account]
+      summary: Consultar cuenta autenticada
+      responses:
+        '200':
+          description: Identidad de cuenta actual
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /me/consents:
+    get:
+      tags: [Consent]
+      summary: Consultar eventos de consentimiento y estado de salud
+      responses:
+        '200':
+          description: Eventos recientes y aviso de salud actual
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConsentCollection'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Consent]
+      summary: Otorgar o retirar autorización de salud
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConsentRequest'}
+      responses:
+        '201':
+          description: Evento de consentimiento registrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConsentResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /me/profile:
+    get:
+      tags: [Profile]
+      summary: Consultar perfil propio
+      responses:
+        '200':
+          description: Perfil propio o ausencia de perfil
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+    put:
+      tags: [Profile]
+      summary: Crear o actualizar perfil propio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProfileInput'}
+      responses:
+        '200':
+          description: Perfil actualizado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+  /me/events:
+    get:
+      tags: [Events]
+      summary: Listar antecedentes cardiovasculares propios
+      responses:
+        '200':
+          description: Antecedentes declarados y ruta informativa
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventCollection'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+    post:
+      tags: [Events]
+      summary: Registrar antecedente cardiovascular declarado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventInput'}
+      responses:
+        '201':
+          description: Antecedente registrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+  /me/conditions:
+    get:
+      tags: [Conditions]
+      summary: Listar condiciones declaradas propias
+      responses:
+        '200':
+          description: Condiciones declaradas
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConditionCollection'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+    post:
+      tags: [Conditions]
+      summary: Registrar condición declarada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConditionInput'}
+      responses:
+        '201':
+          description: Condición registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, format: uuid}
+                  code: {type: string}
+                  status: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+  /me/observations:
+    get:
+      tags: [Observations]
+      summary: Listar observaciones propias no archivadas
+      parameters:
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+      responses:
+        '200':
+          description: Observaciones propias ordenadas por fecha descendente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ObservationCollection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+    post:
+      tags: [Observations]
+      summary: Registrar observación
+      description: El valor y la unidad se conservan sin conversión ni interpretación clínica automática.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ObservationInput'}
+      responses:
+        '201':
+          description: Observación almacenada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Observation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+  /me/observations/{observation_id}:
+    delete:
+      tags: [Observations]
+      summary: Archivar observación propia
+      parameters:
+        - in: path
+          name: observation_id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Observación archivada lógicamente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: Solicitud inválida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: Autenticación requerida o sesión inválida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: Acceso denegado o validación CSRF fallida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    HealthConsentRequired:
+      description: Requiere autorización explícita de tratamiento de datos de salud
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    RateLimited:
+      description: Límite de solicitudes alcanzado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: Recurso no encontrado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Notice:
+      type: object
+      required: [version, text, sha256, approved_for_production]
+      properties:
+        version: {type: string}
+        text: {type: string}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        approved_for_production: {type: boolean}
+    RegisterRequest:
+      type: object
+      required: [email, password, adult_attested, account_notice_accepted]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, minLength: 12, maxLength: 256}
+        adult_attested: {type: boolean, const: true}
+        account_notice_accepted: {type: boolean, const: true}
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string}
+    AccessToken:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, const: Bearer}
+        expires_in: {type: integer}
+    User:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        status: {type: string, enum: [pending_verification, active, disabled]}
+    Message:
+      type: object
+      properties:
+        message: {type: string}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {type: string}
+            message: {type: string}
+    ConsentRequest:
+      type: object
+      required: [action]
+      properties:
+        action: {type: string, enum: [granted, withdrawn]}
+        purposes:
+          type: array
+          items: {type: string, const: personal_health_record}
+        explicit: {type: boolean}
+    ConsentResult:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        action: {type: string, enum: [granted, withdrawn]}
+        notice_version: {type: string}
+        active: {type: boolean}
+        recorded_at: {type: string, format: date-time}
+    ConsentEventItem:
+      type: object
+      required: [id, scope, action, notice_version, purposes, explicit, recorded_at]
+      properties:
+        id: {type: string, format: uuid}
+        scope: {type: string, enum: [account, health]}
+        action: {type: string, enum: [granted, withdrawn]}
+        notice_version: {type: string}
+        purposes: {type: array, items: {type: string}}
+        explicit: {type: boolean, const: true}
+        recorded_at: {type: string, format: date-time}
+    ConsentCollection:
+      type: object
+      required: [active, items, notice]
+      properties:
+        active: {type: boolean}
+        items: {type: array, items: {$ref: '#/components/schemas/ConsentEventItem'}}
+        notice: {$ref: '#/components/schemas/Notice'}
+    ProfileInput:
+      type: object
+      additionalProperties: false
+      properties:
+        date_of_birth: {type: [string, 'null'], format: date}
+        sex_for_reference_model: {type: [string, 'null'], enum: [female, male, not_specified, null]}
+        country_code: {type: string, pattern: '^[A-Z]{2}$'}
+        smoking_status: {type: string, enum: [never, former, current, unknown]}
+        has_hypertension_diagnosis: {type: [boolean, 'null']}
+        has_diabetes_diagnosis: {type: [boolean, 'null']}
+        has_chronic_kidney_disease: {type: [boolean, 'null']}
+    ProfileResponse:
+      type: object
+      properties:
+        exists: {type: boolean}
+        profile:
+          oneOf:
+            - {$ref: '#/components/schemas/ProfileOutput'}
+            - {type: 'null'}
+    ProfileOutput:
+      type: object
+      additionalProperties: false
+      properties:
+        date_of_birth: {type: [string, 'null'], format: date}
+        sex_for_reference_model: {type: [string, 'null'], enum: [female, male, not_specified, null]}
+        country_code: {type: string, pattern: '^[A-Z]{2}$'}
+        smoking_status: {type: string, enum: [never, former, current, unknown]}
+        has_hypertension_diagnosis: {type: [boolean, 'null']}
+        has_diabetes_diagnosis: {type: [boolean, 'null']}
+        has_chronic_kidney_disease: {type: [boolean, 'null']}
+        care_route: {type: string, enum: [primary_prevention_tracking, cardiovascular_history_review]}
+        route_note: {type: string}
+    EventInput:
+      type: object
+      required: [event_type]
+      properties:
+        event_type: {type: string, enum: [myocardial_infarction, ischemic_stroke, hemorrhagic_stroke, transient_ischemic_attack, peripheral_arterial_disease, heart_failure, cardiac_arrest, other]}
+        event_date: {type: [string, 'null'], format: date}
+        source:
+          type: string
+          enum: [self_reported, clinician_reported]
+          description: >-
+            User-attributed origin only. clinician_reported is not independently
+            verified and does not establish professional identity or clinical validity.
+        details: {type: [string, 'null'], maxLength: 500}
+    EventResult:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        event_type: {type: string}
+        care_route: {type: string, enum: [primary_prevention_tracking, cardiovascular_history_review]}
+    EventItem:
+      allOf:
+        - {$ref: '#/components/schemas/EventInput'}
+        - type: object
+          properties:
+            id: {type: string, format: uuid}
+    EventCollection:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/EventItem'}}
+        care_route: {type: string}
+    ConditionInput:
+      type: object
+      required: [code, display_name]
+      properties:
+        code: {type: string, enum: [hypertension, diabetes_type_1, diabetes_type_2, chronic_kidney_disease, dyslipidemia, obesity, coronary_artery_disease, peripheral_arterial_disease, other]}
+        display_name: {type: string, maxLength: 160}
+        status: {type: string, enum: [active, resolved, unknown]}
+        source:
+          type: string
+          enum: [self_reported, clinician_reported]
+          description: >-
+            User-attributed origin only. clinician_reported is not independently
+            verified and does not establish professional identity or clinical validity.
+        onset_date: {type: [string, 'null'], format: date}
+    ConditionItem:
+      allOf:
+        - {$ref: '#/components/schemas/ConditionInput'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: string, format: uuid}
+    ConditionCollection:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ConditionItem'}}
+    ObservationInput:
+      type: object
+      required: [code, value, unit, observed_at]
+      properties:
+        code: {type: string, enum: [systolic_blood_pressure, diastolic_blood_pressure, body_weight, body_height, total_cholesterol, ldl_cholesterol, hdl_cholesterol, triglycerides, fasting_glucose, hba1c, serum_creatinine, egfr, urine_albumin_creatinine_ratio]}
+        value: {type: number, minimum: 0, maximum: 1000000}
+        unit: {type: string}
+        observed_at: {type: string, format: date-time}
+        source:
+          type: string
+          enum: [manual, laboratory_report_transcribed, device_recorded]
+          description: >-
+            Origin attributed by the account holder; document/device authenticity
+            and clinical validity are not independently verified.
+    Observation:
+      type: object
+      required: [id, code, value, unit, observed_at, source]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        value: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
+        unit: {type: string}
+        observed_at: {type: string, format: date-time}
+        source:
+          type: string
+          enum: [manual, laboratory_report_transcribed, device_recorded]
+          description: >-
+            Origin attributed by the account holder; document/device authenticity
+            and clinical validity are not independently verified.
+    ObservationCollection:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Observation'}}

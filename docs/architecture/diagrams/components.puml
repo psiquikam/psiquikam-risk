@@ -1,0 +1,27 @@
+@startuml
+!theme plain
+skinparam componentStyle rectangle
+actor "Titular" as User
+component "PWA React + TypeScript" as Web
+component "Nginx" as Proxy
+component "Flask API" as API
+component "Autenticación y consentimiento" as Auth
+component "Expediente y observaciones" as Record
+component "PostgreSQL" as DB
+database "Redis" as Cache
+component "SMTP / Mailpit" as Mail
+User --> Web
+Web --> Proxy : HTTPS / same origin
+Proxy --> API : /api/*
+API --> Auth
+API --> Record
+Auth --> DB
+Record --> DB
+API --> Cache : rate limiting
+Auth --> Mail : verificación / reset
+note right of Record
+No risk score, alerts,
+triage or prescriptions
+in Increment 1.
+end note
+@enduml

@@ -1,0 +1,76 @@
+entity,field,type,classification,description,notes
+users,id,uuid,personal,Primary account identifier,Server generated
+users,email,varchar(254),personal,Normalized email identifier,Unique
+users,password_hash,varchar(512),security,Argon2id password hash,Plain password never persisted
+users,status,varchar(20),account,Account state,pending_verification|active|disabled
+users,adult_attested_at,timestamptz,personal,Timestamp of adult attestation,Account policy
+users,email_verified_at,timestamptz,personal,Email verification timestamp,Nullable until verified
+users,created_at,timestamptz,operational,Creation timestamp,UTC
+users,updated_at,timestamptz,operational,Last update timestamp,UTC
+auth_sessions,id,uuid,security,Session identifier,Server generated
+auth_sessions,user_id,uuid,personal,Owning account,FK users.id
+auth_sessions,refresh_token_hash,char(64),security,Hash of opaque refresh token,Unique; raw value is cookie only
+auth_sessions,csrf_token_hash,char(64),security,Hash of CSRF token,Bound to session
+auth_sessions,expires_at,timestamptz,security,Session expiry,UTC
+auth_sessions,created_at,timestamptz,security,Session creation timestamp,UTC
+auth_sessions,last_used_at,timestamptz,security,Last session use,UTC
+auth_sessions,revoked_at,timestamptz,security,Session revocation timestamp,Nullable
+email_action_tokens,id,uuid,security,Action token identifier,Server generated
+email_action_tokens,user_id,uuid,personal,Owning account,FK users.id
+email_action_tokens,token_hash,char(64),security,Hash of action token,Unique; raw token is fragment only
+email_action_tokens,purpose,varchar(30),security,Action purpose,verify_email|password_reset
+email_action_tokens,expires_at,timestamptz,security,Action token expiry,UTC
+email_action_tokens,consumed_at,timestamptz,security,Single-use consumption timestamp,Nullable
+email_action_tokens,created_at,timestamptz,security,Token creation timestamp,UTC
+consent_events,id,uuid,privacy,Consent event identifier,Immutable event
+consent_events,user_id,uuid,personal,Owning account,FK users.id and RLS
+consent_events,scope,varchar(16),privacy,Consent purpose scope,account|health
+consent_events,action,varchar(12),privacy,Consent event action,granted|withdrawn
+consent_events,notice_version,varchar(64),privacy,Notice version presented,Separate for account and health
+consent_events,purposes,json,privacy,Declared processing purposes,No implicit purposes
+consent_events,explicit,boolean,privacy,Explicit action flag,Constraint true
+consent_events,notice_sha256,char(64),privacy,Hash of exact notice text,Integrity fingerprint
+consent_events,recorded_at,timestamptz,privacy,Consent timestamp,UTC
+user_profiles,user_id,uuid,sensitive,Owning account and primary key,FK users.id and RLS
+user_profiles,date_of_birth,date,sensitive,Optional date of birth,Adult-only account
+user_profiles,sex_for_reference_model,varchar(16),sensitive,Optional value for future model inputs,Not an inference
+user_profiles,country_code,char(2),personal,Country alpha-2 value,Default CO; two uppercase characters
+user_profiles,smoking_status,varchar(16),sensitive,Declared smoking status,never|former|current|unknown
+user_profiles,has_hypertension_diagnosis,boolean,sensitive,User-declared hypertension status,Nullable; not independently verified
+user_profiles,has_diabetes_diagnosis,boolean,sensitive,User-declared diabetes status,Nullable; not independently verified
+user_profiles,has_chronic_kidney_disease,boolean,sensitive,User-declared CKD status,Nullable; not independently verified
+user_profiles,created_at,timestamptz,operational,Creation timestamp,UTC
+user_profiles,updated_at,timestamptz,operational,Last update timestamp,UTC
+health_conditions,id,uuid,sensitive,Condition record identifier,Server generated
+health_conditions,user_id,uuid,sensitive,Owning account,FK users.id and RLS
+health_conditions,code,varchar(64),sensitive,Condition code,Catalog controlled
+health_conditions,display_name,varchar(160),sensitive,Display label,Declared; not adjudicated
+health_conditions,status,varchar(24),sensitive,Declared condition status,active|resolved|unknown
+health_conditions,source,varchar(24),sensitive,"User-attributed origin, not independently verified","self_reported|clinician_reported; clinician_reported is a user assertion, not professional identity verification or clinical validation"
+health_conditions,onset_date,date,sensitive,Optional date of onset,Not adjudicated
+health_conditions,recorded_at,timestamptz,sensitive,Record creation time,UTC
+cardiovascular_events,id,uuid,sensitive,Event record identifier,Server generated
+cardiovascular_events,user_id,uuid,sensitive,Owning account,FK users.id and RLS
+cardiovascular_events,event_type,varchar(40),sensitive,Declared cardiovascular event,Catalog controlled; not adjudicated
+cardiovascular_events,event_date,date,sensitive,Optional event date,Not adjudicated
+cardiovascular_events,source,varchar(24),sensitive,"User-attributed origin, not independently verified","self_reported|clinician_reported; clinician_reported is a user assertion, not professional identity verification or clinical validation"
+cardiovascular_events,details,varchar(500),sensitive,Optional user-entered detail,Length bounded; declared information
+cardiovascular_events,recorded_at,timestamptz,sensitive,Record creation time,UTC
+observations,id,uuid,sensitive,Observation identifier,Server generated
+observations,user_id,uuid,sensitive,Owning account,FK users.id and RLS
+observations,code,varchar(48),sensitive,Measurement code,Catalog controlled
+observations,value,"numeric(14,4)",sensitive,Numeric value,No automatic interpretation
+observations,unit,varchar(24),sensitive,Original unit,No implicit conversion
+observations,observed_at,timestamptz,sensitive,Measurement time,Timezone required; stored UTC
+observations,source,varchar(32),sensitive,"User-attributed data origin, not independently verified",manual|laboratory_report_transcribed|device_recorded; no document/device authenticity or clinical validation
+observations,context,json,sensitive,Optional structured observation context,No free-form clinical interpretation in audit
+observations,created_at,timestamptz,operational,Record creation timestamp,UTC
+observations,archived_at,timestamptz,sensitive,Logical archive timestamp,Nullable
+audit_events,id,uuid,security,Audit record identifier,Server generated
+audit_events,user_id,uuid,personal,Owning account,FK users.id and RLS; nullable for system events
+audit_events,action,varchar(80),security,Action name,No clinical values
+audit_events,resource_type,varchar(48),security,Resource type,No clinical text
+audit_events,resource_id,varchar(64),security,Resource identifier,No observation payload
+audit_events,outcome,varchar(16),security,Operation result,success|failure|denied
+audit_events,occurred_at,timestamptz,security,Audit timestamp,UTC
+audit_events,safe_details,json,security,Restricted non-clinical metadata,"No values, units or clinical text"
