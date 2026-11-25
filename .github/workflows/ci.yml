@@ -70,8 +70,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package.json
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm install --no-audit --no-fund
@@ -91,7 +89,9 @@ jobs:
         run: pip install PyYAML
       - name: Validate compose and OpenAPI documents
         run: |
+          cp .env.example .env
           docker compose config --quiet
+          rm -f .env
           python scripts/validate_artifacts.py
       - name: Validate shell scripts
         run: |
