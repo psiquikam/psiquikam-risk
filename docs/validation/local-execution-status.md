@@ -4,7 +4,7 @@ Fecha de ejecución: 24 de noviembre de 2026.
 
 ## Comprobaciones ejecutadas
 
-- Integridad del Git Bundle: correcta; contiene `refs/heads/main` en el commit `200b62e27cab852572b7062c0d8b1df55e0118f3`.
+- Integridad del Git Bundle base v0.5: correcta; contiene `refs/heads/main` en el commit `200b62e27cab852572b7062c0d8b1df55e0118f3`. El bundle v0.5.1 incorpora el commit de los scripts operativos y se verifica después de generarlo.
 - Extracción del paquete ZIP: correcta.
 - `scripts/validate_artifacts.py`: aprobado; referencias OpenAPI, servicios Compose, rol PostgreSQL restringido, declaraciones RLS forzadas, exclusión de datos API de la caché PWA y búsqueda de secretos.
 - Backend `pytest`: 25 aprobadas, 3 omitidas por falta de `TEST_DATABASE_URL`.

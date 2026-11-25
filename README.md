@@ -103,11 +103,11 @@ Versión de esqueleto: `0.1.0-dev`. Línea base documental: SRS `0.5`; informe d
 
 ## Publicación en GitHub
 
-El repositorio fuente se prepara con rama `main` y un commit local. La publicación remota requiere crear un repositorio vacío llamado `psiquikam-risk` en la cuenta GitHub propietaria y añadirlo como remoto `origin`; después se publica con:
+La publicación se realiza desde una estación con Git, GitHub CLI (`gh`) y una sesión válida (`gh auth login`). El repositorio remoto se crea privado por defecto y el script se detiene si el nombre ya existe. Coloque `Psiquikam_Risk_git_bundle_v0.5.1.bundle` en la raíz del proyecto y ejecute:
 
-```bash
-git remote add origin https://github.com/psiquikam/psiquikam-risk.git
-git push -u origin main
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\publish-to-github.ps1
 ```
 
-Los repositorios históricos `riesgo_api_php` y `cardiovascular-risk-calculator` no forman parte de este repositorio y permanecen independientes.
+Para publicar expresamente como público, utilice `-Public`. No se sobrescribe un remoto existente. Los repositorios históricos `riesgo_api_php` y `cardiovascular-risk-calculator` no forman parte de este repositorio y permanecen independientes.

@@ -13,13 +13,13 @@ El script requiere Docker Desktop con Docker Compose v2. Si `.env` no existe, lo
 
 ## Publicación del repositorio
 
-Coloque `Psiquikam_Risk_git_bundle_v0.5.bundle` en la raíz de este repositorio (al mismo nivel que `README.md`) o indique una ruta absoluta:
+Coloque `Psiquikam_Risk_git_bundle_v0.5.1.bundle` en la raíz de este repositorio (al mismo nivel que `README.md`) o indique una ruta absoluta:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\publish-to-github.ps1
 # Alternativamente:
-.\scripts\publish-to-github.ps1 -BundlePath 'C:\ruta\Psiquikam_Risk_git_bundle_v0.5.bundle'
+.\scripts\publish-to-github.ps1 -BundlePath 'C:\ruta\Psiquikam_Risk_git_bundle_v0.5.1.bundle'
 ```
 
 Requisitos: Git, GitHub CLI (`gh`) y sesión iniciada mediante `gh auth login`. El repositorio se crea privado por defecto bajo `psiquikam/psiquikam-risk`. Para hacerlo público, utilizar `-Public` de manera expresa. El script detiene la operación si el repositorio remoto ya existe y nunca sobrescribe un repositorio preexistente.

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$BundlePath = (Join-Path $PSScriptRoot '..\Psiquikam_Risk_git_bundle_v0.5.bundle'),
+    [string]$BundlePath = (Join-Path $PSScriptRoot '..\Psiquikam_Risk_git_bundle_v0.5.1.bundle'),
     [string]$RepositoryFullName = 'psiquikam/psiquikam-risk',
     [switch]$Public
 )
@@ -38,6 +38,8 @@ $worktree = Join-Path ([System.IO.Path]::GetTempPath()) ("psiquikam-risk-publish
 try {
     & git clone --branch main --single-branch $BundlePath $worktree
     if ($LASTEXITCODE -ne 0) { throw 'No fue posible clonar el Git Bundle.' }
+    & git -C $worktree remote remove origin
+    if ($LASTEXITCODE -ne 0) { throw 'No fue posible retirar el origen local del Git Bundle antes de configurar GitHub.' }
 
     $visibility = if ($Public) { '--public' } else { '--private' }
     & gh repo create $RepositoryFullName $visibility --source $worktree --remote origin --push --description 'Psiquikam Risk: plataforma personal de registro y seguimiento de información cardiovascular.'
