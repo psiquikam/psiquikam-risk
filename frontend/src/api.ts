@@ -84,7 +84,7 @@ export const api = {
   archiveObservation: (id: string) => request(`/api/v1/me/observations/${id}`, { method: 'DELETE' }),
   events: () => request<{ items: Array<{ id: string; event_type: string; event_date: string | null; source: string; details: string | null }>; care_route: string }>('/api/v1/me/events'),
   addEvent: (payload: { event_type: string; event_date?: string; source?: string }) => request('/api/v1/me/events', { method: 'POST', body: JSON.stringify(payload) }),
-  requestPasswordReset: (email: string) => request('/api/v1/auth/request-password-reset', { method: 'POST', body: JSON.stringify({ email }) }, false),
+  requestPasswordReset: (email: string) => request<{ message: string }>('/api/v1/auth/request-password-reset', { method: 'POST', body: JSON.stringify({ email }) }, false),
   resetPassword: (token: string, new_password: string) => request('/api/v1/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, new_password }) }, false),
 };
 
