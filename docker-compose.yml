@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-local_pg_admin_password_change}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local_app_db_password_change}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - ./database/init-app-role.sh:/docker-entrypoint-initdb.d/01-init-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d psiquikam_risk"]
@@ -67,6 +67,36 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+
+  db-test:
+    profiles:
+      - testing
+    image: postgres:18-alpine
+    env_file:
+      - .env.test
+    volumes:
+      - postgres_test_data:/var/lib/postgresql
+      - ./database/init-app-role.sh:/docker-entrypoint-initdb.d/01-init-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d psiquikam_risk"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  test:
+    profiles:
+      - testing
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.test
+    env_file:
+      - .env.test
+    depends_on:
+      db-test:
+        condition: service_healthy
+    command: ["sh", "-c", "alembic upgrade head && python -m pytest -q"]
+
 volumes:
   postgres_data:
   redis_data:
+  postgres_test_data:

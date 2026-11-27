@@ -1,0 +1,35 @@
+# Variables de entorno y posibles secretos
+.env
+.env.*
+*.env
+
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Entornos virtuales
+.venv/
+venv/
+ENV/
+
+# Cachés y resultados de pruebas
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Herramientas de análisis
+.mypy_cache/
+.ruff_cache/
+
+# Artefactos de construcción
+build/
+dist/
+*.egg-info/
+
+# Control de versiones
+.git/
