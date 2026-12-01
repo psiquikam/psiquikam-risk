@@ -7,12 +7,13 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    plan: 0.5c-512mb
+    # Render Free: USD 0/month. This service is for synthetic-data preproduction only.
+    plan: free
     region: ohio
     branch: feat/user-data-isolation
     autoDeployTrigger: "off"
     healthCheckPath: /health/ready
-    preDeployCommand: alembic upgrade head
+    # Free web services do not support preDeployCommand. Migrations run in entrypoint.sh.
     envVars:
       - key: APP_ENV
         value: development
