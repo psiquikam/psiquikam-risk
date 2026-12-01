@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app import create_app
 from app.config import Settings
-from app.models import AuthSession, ConsentEvent, User
+from app.models import AuthSession, ConsentEvent, RiskCalculation, User
 from app.security import create_access_token
 
 
@@ -20,6 +21,7 @@ PROTECTED_TABLES = (
     "cardiovascular_events",
     "observations",
     "audit_events",
+    "risk_calculations",
 )
 
 
@@ -397,3 +399,112 @@ def test_api_never_accepts_client_supplied_health_record_ownership(two_authentic
         headers=headers_b,
     )
     assert denied.status_code == 404
+
+
+def test_users_can_only_read_their_own_risk_calculation_history(two_authenticated_users):
+    ctx = two_authenticated_users
+    calculation_ids = {}
+
+    # Insert one synthetic calculation under each database session owner.
+    # The API must derive ownership from the authenticated session, never query input.
+    for owner_key in ("user_a_id", "user_b_id"):
+        owner_id = ctx[owner_key]
+        with Session(ctx["app"].extensions["db_engine"]) as db:
+            db.execute(
+                text("SELECT set_config('app.user_id', :user_id, true)"),
+                {"user_id": str(owner_id)},
+            )
+            row = RiskCalculation(
+                user_id=owner_id,
+                model_code="SCORE2-PURE-CO",
+                model_version="1.0.0",
+                risk_percent=Decimal("2.5000" if owner_key == "user_a_id" else "3.5000"),
+                input_snapshot={
+                    "age_years": 55,
+                    "sex_for_reference_model": "female",
+                    "smoking_status": "never",
+                    "systolic_bp_mmhg": 120,
+                    "total_cholesterol_mmol_l": 5.5,
+                    "hdl_cholesterol_mmol_l": 1.3,
+                    "colombia_correction_factor": 0.75,
+                },
+            )
+            db.add(row)
+            # Materialize the database-generated UUID while the transaction-local
+            # app.user_id is still active. After commit PostgreSQL resets that
+            # setting; SQLAlchemy may expire ORM attributes and an implicit
+            # refresh would then be hidden by row-level security.
+            db.flush()
+            calculation_ids[owner_key] = str(row.id)
+            db.commit()
+
+    history_a = ctx["client_a"].get(
+        "/api/v1/me/risk-calculations", headers=_headers(ctx["token_a"])
+    )
+    history_b = ctx["client_b"].get(
+        "/api/v1/me/risk-calculations", headers=_headers(ctx["token_b"])
+    )
+
+    assert history_a.status_code == 200
+    assert history_b.status_code == 200
+    ids_a = {item["id"] for item in history_a.get_json()["items"]}
+    ids_b = {item["id"] for item in history_b.get_json()["items"]}
+    assert ids_a == {calculation_ids["user_a_id"]}
+    assert ids_b == {calculation_ids["user_b_id"]}
+
+    # A forged user_id query parameter must not expose another account's history.
+    forged = ctx["client_b"].get(
+        f"/api/v1/me/risk-calculations?user_id={ctx['user_a_id']}",
+        headers=_headers(ctx["token_b"]),
+    )
+    assert forged.status_code == 200
+    assert {item["id"] for item in forged.get_json()["items"]} == ids_b
+
+def test_condition_status_updates_are_owner_scoped(two_authenticated_users):
+    ctx = two_authenticated_users
+    client_a = ctx["client_a"]
+    client_b = ctx["client_b"]
+    headers_a = _headers(ctx["token_a"])
+    headers_b = _headers(ctx["token_b"])
+
+    created = client_a.post(
+        "/api/v1/me/conditions",
+        headers=headers_a,
+        json={
+            "code": "dyslipidemia",
+            "display_name": "Dislipidemia sintética",
+            "status": "active",
+            "source": "self_reported",
+        },
+    )
+    assert created.status_code == 201
+    condition_id = created.get_json()["id"]
+
+    # The other account cannot update the condition, even when it knows its UUID.
+    denied = client_b.patch(
+        f"/api/v1/me/conditions/{condition_id}",
+        headers=headers_b,
+        json={"status": "resolved"},
+    )
+    assert denied.status_code == 404
+
+    invalid = client_a.patch(
+        f"/api/v1/me/conditions/{condition_id}",
+        headers=headers_a,
+        json={"status": "deleted"},
+    )
+    assert invalid.status_code == 400
+
+    updated = client_a.patch(
+        f"/api/v1/me/conditions/{condition_id}",
+        headers=headers_a,
+        json={"status": "resolved"},
+    )
+    assert updated.status_code == 200
+    assert updated.get_json()["status"] == "resolved"
+
+    own_items = client_a.get("/api/v1/me/conditions", headers=headers_a).get_json()["items"]
+    other_items = client_b.get("/api/v1/me/conditions", headers=headers_b).get_json()["items"]
+    assert len(own_items) == 1
+    assert own_items[0]["status"] == "resolved"
+    assert other_items == []

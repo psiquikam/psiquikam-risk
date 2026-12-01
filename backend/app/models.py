@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -94,6 +95,7 @@ class UserProfile(Base):
     country_code: Mapped[str] = mapped_column(String(2), nullable=False, default="CO")
     smoking_status: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
     has_hypertension_diagnosis: Mapped[bool | None] = mapped_column(Boolean)
+    hypertension_type: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown", server_default="unknown")
     has_diabetes_diagnosis: Mapped[bool | None] = mapped_column(Boolean)
     has_chronic_kidney_disease: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
@@ -101,6 +103,7 @@ class UserProfile(Base):
     __table_args__ = (
         CheckConstraint("sex_for_reference_model IS NULL OR sex_for_reference_model IN ('female','male','not_specified')", name="ck_profile_sex_reference"),
         CheckConstraint("smoking_status IN ('never','former','current','unknown')", name="ck_profile_smoking"),
+        CheckConstraint("hypertension_type IN ('primary','secondary','unknown')", name="ck_profile_hypertension_type"),
         CheckConstraint("length(country_code) = 2 AND country_code = upper(country_code)", name="ck_profile_country_code"),
     )
 
@@ -166,3 +169,18 @@ class AuditEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     safe_details: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     __table_args__ = (CheckConstraint("outcome IN ('success','failure','denied')", name="ck_audit_outcome"),)
+
+
+class RiskCalculation(Base):
+    __tablename__ = "risk_calculations"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    model_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    risk_percent: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    input_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    __table_args__ = (
+        CheckConstraint("risk_percent >= 0 AND risk_percent <= 100", name="ck_risk_calculations_percent"),
+        Index("ix_risk_calculations_user_time", "user_id", "computed_at"),
+    )

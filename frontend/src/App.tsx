@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, getAccessToken, refreshSession } from './api';
-import type { ProfilePayload, Observation } from './api';
+import type { ProfilePayload, Observation, HealthCondition, HealthConditionStatus } from './api';
+import Score2PureCalculator from './components/Score2PureCalculator';
+import ObservationTrendChart from './components/ObservationTrendChart';
 
 type User = { id: string; email: string; status: string };
 type Notice = { version: string; text: string; sha256: string; approved_for_production: boolean };
@@ -12,13 +14,14 @@ type ProfileForm = {
   country_code: string;
   smoking_status: 'never' | 'former' | 'current' | 'unknown';
   has_hypertension_diagnosis: 'yes' | 'no' | 'unknown';
+  hypertension_type: 'primary' | 'secondary' | 'unknown';
   has_diabetes_diagnosis: 'yes' | 'no' | 'unknown';
   has_chronic_kidney_disease: 'yes' | 'no' | 'unknown';
 };
 
 const blankProfile: ProfileForm = {
   date_of_birth: '', sex_for_reference_model: '', country_code: 'CO', smoking_status: 'unknown',
-  has_hypertension_diagnosis: 'unknown', has_diabetes_diagnosis: 'unknown', has_chronic_kidney_disease: 'unknown',
+  has_hypertension_diagnosis: 'unknown', hypertension_type: 'unknown', has_diabetes_diagnosis: 'unknown', has_chronic_kidney_disease: 'unknown',
 };
 
 const observationOptions: Record<string, { label: string; unit: string[] }> = {
@@ -37,6 +40,18 @@ const observationOptions: Record<string, { label: string; unit: string[] }> = {
   urine_albumin_creatinine_ratio: { label: 'Relación albúmina/creatinina urinaria', unit: ['mg/g', 'mg/mmol'] },
 };
 
+const conditionOptions = [
+  ['hypertension', 'Hipertensión arterial'],
+  ['diabetes_type_1', 'Diabetes mellitus tipo 1'],
+  ['diabetes_type_2', 'Diabetes mellitus tipo 2'],
+  ['chronic_kidney_disease', 'Enfermedad renal crónica'],
+  ['dyslipidemia', 'Dislipidemia'],
+  ['obesity', 'Obesidad'],
+  ['coronary_artery_disease', 'Enfermedad coronaria'],
+  ['peripheral_arterial_disease', 'Enfermedad arterial periférica'],
+  ['other', 'Otra condición'],
+];
+
 const eventOptions = [
   ['myocardial_infarction', 'Infarto de miocardio'],
   ['ischemic_stroke', 'Accidente cerebrovascular isquémico'],
@@ -45,7 +60,7 @@ const eventOptions = [
   ['peripheral_arterial_disease', 'Enfermedad arterial periférica'],
   ['heart_failure', 'Insuficiencia cardíaca'],
   ['cardiac_arrest', 'Paro cardíaco'],
-  ['other', 'Otro evento'],
+  ['other', 'Otro evento cardiovascular (no especificado)'],
 ];
 
 function getError(error: unknown): string {
@@ -62,6 +77,11 @@ function fromBool(value: boolean | null | undefined): 'yes' | 'no' | 'unknown' {
   return value === true ? 'yes' : value === false ? 'no' : 'unknown';
 }
 
+function localDateTimeInputValue(value = new Date()): string {
+  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
 export default function App() {
   const isResetPath = window.location.pathname === '/reset-password';
   const isVerifyPath = window.location.pathname === '/verify-email';
@@ -76,8 +96,15 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [consentActive, setConsentActive] = useState(false);
   const [profile, setProfile] = useState<ProfileForm>(blankProfile);
+  const [profileExists, setProfileExists] = useState(false);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [eventList, setEventList] = useState<Array<{ id: string; event_type: string; event_date: string | null; source: string; details: string | null }>>([]);
+  const [conditions, setConditions] = useState<HealthCondition[]>([]);
+  const [conditionCode, setConditionCode] = useState('hypertension');
+  const [conditionDisplayName, setConditionDisplayName] = useState('Hipertensión arterial');
+  const [conditionStatus, setConditionStatus] = useState<HealthConditionStatus>('active');
+  const [conditionOnsetDate, setConditionOnsetDate] = useState('');
+  const [conditionStatusDrafts, setConditionStatusDrafts] = useState<Record<string, HealthConditionStatus>>({});
   const [careRoute, setCareRoute] = useState('primary_prevention_tracking');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -86,7 +113,7 @@ export default function App() {
   const [observationCode, setObservationCode] = useState('systolic_blood_pressure');
   const [observationValue, setObservationValue] = useState('');
   const [observationUnit, setObservationUnit] = useState('mmHg');
-  const [observationDate, setObservationDate] = useState(new Date().toISOString().slice(0, 16));
+  const [observationDate, setObservationDate] = useState(() => localDateTimeInputValue());
   const [eventType, setEventType] = useState('myocardial_infarction');
   const [eventDate, setEventDate] = useState('');
   const [resetPassword, setResetPassword] = useState('');
@@ -140,7 +167,8 @@ export default function App() {
   }
 
   async function loadHealthData() {
-    const [profileResult, observationResult, eventsResult] = await Promise.all([api.profile(), api.observations(), api.events()]);
+    const [profileResult, observationResult, eventsResult, conditionsResult] = await Promise.all([api.profile(), api.observations(), api.events(), api.conditions()]);
+    setProfileExists(profileResult.exists);
     if (profileResult.profile) {
       const p = profileResult.profile;
       setProfile({
@@ -149,12 +177,17 @@ export default function App() {
         country_code: p.country_code || 'CO',
         smoking_status: p.smoking_status || 'unknown',
         has_hypertension_diagnosis: fromBool(p.has_hypertension_diagnosis),
+        hypertension_type: p.hypertension_type || 'unknown',
         has_diabetes_diagnosis: fromBool(p.has_diabetes_diagnosis),
         has_chronic_kidney_disease: fromBool(p.has_chronic_kidney_disease),
       });
+    } else {
+      setProfile(blankProfile);
     }
     setObservations(observationResult.items);
     setEventList(eventsResult.items);
+    setConditions(conditionsResult.items);
+    setConditionStatusDrafts(Object.fromEntries(conditionsResult.items.map((item) => [item.id, item.status])));
     setCareRoute(eventsResult.care_route);
   }
 
@@ -182,7 +215,7 @@ export default function App() {
       const result = await api.consents();
       setNotice(result.notice); setConsentActive(result.active);
       if (result.active) await loadHealthData(); else {
-        setProfile(blankProfile); setObservations([]); setEventList([]); setCareRoute('primary_prevention_tracking');
+        setProfile(blankProfile); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setCareRoute('primary_prevention_tracking');
       }
       setMessage(accept ? 'Consentimiento de demostración registrado.' : 'Retiro registrado. El acceso al expediente quedó suspendido.');
     } catch (err) { setError(getError(err)); }
@@ -197,13 +230,25 @@ export default function App() {
       country_code: profile.country_code,
       smoking_status: profile.smoking_status,
       has_hypertension_diagnosis: boolValue(profile.has_hypertension_diagnosis),
+      hypertension_type: profile.has_hypertension_diagnosis === 'yes' ? profile.hypertension_type : 'unknown',
       has_diabetes_diagnosis: boolValue(profile.has_diabetes_diagnosis),
       has_chronic_kidney_disease: boolValue(profile.has_chronic_kidney_disease),
     };
     try {
       await api.saveProfile(payload);
+      setProfileExists(true);
       await loadHealthData();
       setMessage('Perfil guardado. Los antecedentes corresponden a información declarada.');
+    } catch (err) { setError(getError(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function seedDemoWorkspace() {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api.seedDemoWorkspace();
+      await loadHealthData();
+      setMessage(`${result.message} Se crearon ${result.observations_created} observaciones y ${result.conditions_created} condición declarada.`);
     } catch (err) { setError(getError(err)); }
     finally { setBusy(false); }
   }
@@ -236,11 +281,61 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function addCondition(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const fallbackName = conditionOptions.find(([code]) => code === conditionCode)?.[1] || 'Condición declarada';
+      await api.addCondition({
+        code: conditionCode,
+        display_name: conditionDisplayName.trim() || fallbackName,
+        status: conditionStatus,
+        source: 'self_reported',
+        onset_date: conditionOnsetDate || null,
+      });
+      setConditionDisplayName(fallbackName);
+      setConditionOnsetDate('');
+      setConditionStatus('active');
+      await loadHealthData();
+      setMessage('Condición declarada registrada. El dato no ha sido verificado clínicamente.');
+    } catch (err) { setError(getError(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function updateConditionStatus(condition: HealthCondition) {
+    const nextStatus = conditionStatusDrafts[condition.id] || condition.status;
+    if (nextStatus === condition.status) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api.updateConditionStatus(condition.id, nextStatus);
+      await loadHealthData();
+      setMessage(`Estado de «${condition.display_name}» actualizado.`);
+    } catch (err) { setError(getError(err)); }
+    finally { setBusy(false); }
+  }
+
   async function archiveObservation(id: string) {
     setBusy(true); setError('');
     try { await api.archiveObservation(id); await loadHealthData(); setMessage('Observación archivada.'); }
     catch (err) { setError(getError(err)); }
     finally { setBusy(false); }
+  }
+
+  async function handleResendVerification() {
+    if (!email.trim()) {
+      setError('Ingrese el correo electrónico para solicitar un nuevo enlace de verificación.');
+      setMessage('');
+      return;
+    }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api.resendVerification(email);
+      setMessage(result.message);
+    } catch (err) {
+      setError(getError(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleReset(event: FormEvent) {
@@ -256,13 +351,46 @@ export default function App() {
   async function handleLogout() {
     setBusy(true);
     try { await api.logout(); } catch { /* La sesión local se elimina aunque el servidor no responda. */ }
-    setUser(null); setConsentActive(false); setObservations([]); setEventList([]); setProfile(blankProfile); setBusy(false);
+    setUser(null); setConsentActive(false); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setProfile(blankProfile); setBusy(false);
   }
 
   function updateObservationCode(code: string) {
     setObservationCode(code);
     setObservationUnit(observationOptions[code].unit[0]);
   }
+
+  function exportObservationsCsv() {
+    if (observations.length === 0) return;
+    const rows = [
+      ['Parámetro', 'Código', 'Valor', 'Unidad', 'Fecha de observación', 'Origen'],
+      ...observations.map((item) => [
+        observationOptions[item.code]?.label || item.code,
+        item.code,
+        item.value,
+        item.unit,
+        item.observed_at,
+        item.synthetic_demo ? 'Dato sintético de demostración' : item.source === 'manual' ? 'Ingreso manual' : item.source,
+      ]),
+    ];
+    const csvCell = (value: string) => `"${String(value).replace(/"/g, '""')}"`;
+    const content = rows.map((row) => row.map(csvCell).join(';')).join('\r\n');
+    const blob = new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `psiquikam-risk-observaciones-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const profileFieldCount = [
+    Boolean(profile.date_of_birth),
+    Boolean(profile.sex_for_reference_model && profile.sex_for_reference_model !== 'not_specified'),
+    profile.smoking_status !== 'unknown',
+    profile.has_hypertension_diagnosis !== 'unknown',
+    profile.has_diabetes_diagnosis !== 'unknown',
+    profile.has_chronic_kidney_disease !== 'unknown',
+  ].filter(Boolean).length;
 
   const groupedObservations = useMemo(() => observations.slice().sort((a, b) => b.observed_at.localeCompare(a.observed_at)), [observations]);
 
@@ -295,7 +423,7 @@ export default function App() {
       </form>
       <Feedback message={message} error={error}/>
       <div className="auth-links"><button className="link-button" onClick={() => {setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMessage('');}}>{mode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button>
-        {mode === 'login' && <button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button>}</div>
+        {mode === 'login' && <><button className="link-button" onClick={() => void handleResendVerification()} disabled={busy}>Reenviar verificación</button><button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button></>}</div>
     </section></main>;
   }
 
@@ -303,6 +431,17 @@ export default function App() {
     <header className="topbar"><Brand/><div className="user-area"><span>{user.email}</span><button className="secondary small-button" onClick={() => void handleLogout()} disabled={busy}>Cerrar sesión</button></div></header>
     <div className="environment-banner"><strong>ENTORNO DE DEMOSTRACIÓN</strong> · Utilice exclusivamente datos sintéticos. No se encuentra habilitado para registrar datos sanitarios reales ni para uso clínico.</div>
     <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento de prueba activo' : 'Consentimiento pendiente'}</div></section>
+    {consentActive && <>
+      <nav className="workspace-nav" aria-label="Secciones del expediente">
+        <a href="#calculator">Evaluación</a><a href="#profile">Perfil</a><a href="#observations">Observaciones</a><a href="#conditions">Condiciones</a><a href="#trends">Tendencias</a><a href="#events">Antecedentes</a>
+      </nav>
+      <section className="workspace-summary" aria-label="Resumen del expediente">
+        <div className="summary-item"><span>Campos descriptivos del perfil</span><strong>{profileFieldCount}/6</strong></div>
+        <div className="summary-item"><span>Observaciones</span><strong>{observations.length}</strong></div>
+        <div className="summary-item"><span>Condiciones declaradas</span><strong>{conditions.length}</strong></div>
+        <div className="summary-item"><span>Antecedentes cardiovasculares</span><strong>{eventList.length}</strong></div>
+      </section>
+    </>}
     <Feedback message={message} error={error}/>
     {!consentActive ? <section className="panel consent-panel"><h2>Consentimiento para el expediente de demostración</h2>
       <p>{notice?.text || 'No se encuentra disponible el texto del aviso.'}</p>
@@ -310,19 +449,42 @@ export default function App() {
       <p className="muted small">El consentimiento es opcional. Sin su aceptación no se habilita el registro de datos de salud. La versión local es una constancia técnica de demostración, no un aviso legal aprobado.</p>
       <button disabled={busy} onClick={() => void handleConsent(true)}>Aceptar para datos sintéticos</button>
     </section> : <>
+      {!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0 && <section className="panel demo-seed-panel" id="demo-data">
+        <div><p className="eyebrow">CARGA GUIADA · SOLO DESARROLLO</p><h2>Preparar expediente sintético</h2></div>
+        <p>Agrega un perfil ficticio de 55 años, hipertensión primaria declarada y nueve observaciones de presión sistólica, colesterol total y HDL en tres fechas. No agrega eventos cardiovasculares ni calcula el riesgo automáticamente.</p>
+        <p className="muted small">Disponible únicamente en desarrollo con datos sintéticos habilitados. Solo funciona si el expediente está vacío; no modifica ni combina información existente.</p>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void seedDemoWorkspace()}>Cargar expediente sintético elegible</button>
+      </section>}
       <section className="panel route-panel"><div><p className="eyebrow">RUTA INFORMATIVA</p><h2>{careRoute === 'cardiovascular_history_review' ? 'Seguimiento de antecedentes declarados' : 'Registro de prevención primaria'}</h2><p className="muted">{careRoute === 'cardiovascular_history_review' ? 'Se registró al menos un antecedente cardiovascular. Esta ruta impide tratar el perfil como una persona sin antecedentes; no establece un diagnóstico.' : 'No se ha registrado un evento cardiovascular en el expediente. Esta condición no confirma ausencia de enfermedad.'}</p></div><span className="route-icon">{careRoute === 'cardiovascular_history_review' ? '↗' : '＋'}</span></section>
+      <Score2PureCalculator
+        profile={{
+          date_of_birth: profile.date_of_birth || null,
+          sex_for_reference_model: profile.sex_for_reference_model || null,
+          country_code: profile.country_code,
+          smoking_status: profile.smoking_status,
+          has_hypertension_diagnosis: boolValue(profile.has_hypertension_diagnosis),
+          hypertension_type: profile.hypertension_type,
+          has_diabetes_diagnosis: boolValue(profile.has_diabetes_diagnosis),
+          has_chronic_kidney_disease: boolValue(profile.has_chronic_kidney_disease),
+        }}
+        observations={observations}
+        events={eventList}
+        conditions={conditions}
+        busy={busy}
+      />
       <div className="grid-two">
-        <section className="panel"><h2>Perfil cardiovascular</h2><form className="stack" onSubmit={saveProfile}>
+        <section className="panel" id="profile"><h2>Perfil cardiovascular</h2><form className="stack" onSubmit={saveProfile}>
           <label>Fecha de nacimiento<input type="date" value={profile.date_of_birth} onChange={(e) => setProfile({...profile, date_of_birth: e.target.value})}/></label>
           <label>Sexo para eventual referencia de modelo<select value={profile.sex_for_reference_model} onChange={(e) => setProfile({...profile, sex_for_reference_model: e.target.value as ProfileForm['sex_for_reference_model']})}><option value="">No informado</option><option value="female">Femenino</option><option value="male">Masculino</option><option value="not_specified">No especificado por la persona</option></select></label>
           <label>País de residencia (ISO 3166-1 alfa-2)<input maxLength={2} value={profile.country_code} onChange={(e) => setProfile({...profile, country_code: e.target.value.toUpperCase()})}/></label>
           <label>Estado de tabaquismo<select value={profile.smoking_status} onChange={(e) => setProfile({...profile, smoking_status: e.target.value as ProfileForm['smoking_status']})}><option value="unknown">No informado</option><option value="never">Nunca</option><option value="former">Exfumador</option><option value="current">Actual</option></select></label>
-          <BooleanSelect label="Diagnóstico declarado de hipertensión" value={profile.has_hypertension_diagnosis} onChange={(v) => setProfile({...profile, has_hypertension_diagnosis: v})}/>
+          <BooleanSelect label="Diagnóstico declarado de hipertensión" value={profile.has_hypertension_diagnosis} onChange={(v) => setProfile({...profile, has_hypertension_diagnosis: v, hypertension_type: v === 'yes' ? profile.hypertension_type : 'unknown'})}/>
+          {profile.has_hypertension_diagnosis === 'yes' && <label>Tipo de hipertensión declarado<select value={profile.hypertension_type} onChange={(e) => setProfile({...profile, hypertension_type: e.target.value as ProfileForm['hypertension_type']})}><option value="unknown">No informado / no confirmado</option><option value="primary">Primaria (esencial)</option><option value="secondary">Secundaria</option></select></label>}
           <BooleanSelect label="Diagnóstico declarado de diabetes" value={profile.has_diabetes_diagnosis} onChange={(v) => setProfile({...profile, has_diabetes_diagnosis: v})}/>
           <BooleanSelect label="Diagnóstico declarado de enfermedad renal crónica" value={profile.has_chronic_kidney_disease} onChange={(v) => setProfile({...profile, has_chronic_kidney_disease: v})}/>
           <button disabled={busy}>Guardar perfil</button>
         </form></section>
-        <section className="panel"><h2>Registrar observación</h2><form className="stack" onSubmit={addObservation}>
+        <section className="panel" id="register-observation"><h2>Registrar observación</h2><form className="stack" onSubmit={addObservation}>
           <label>Parámetro<select value={observationCode} onChange={(e) => updateObservationCode(e.target.value)}>{Object.entries(observationOptions).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></label>
           <div className="field-row"><label>Valor<input type="number" step="any" min="0" required value={observationValue} onChange={(e) => setObservationValue(e.target.value)}/></label>
             <label>Unidad<select value={observationUnit} onChange={(e) => setObservationUnit(e.target.value)}>{currentUnits.map((unit) => <option key={unit}>{unit}</option>)}</select></label></div>
@@ -331,23 +493,41 @@ export default function App() {
           <button disabled={busy}>Registrar observación</button>
         </form></section>
       </div>
-      <section className="panel"><h2>Antecedentes cardiovasculares declarados</h2><p className="muted small">La procedencia mostrada es declarada por el titular; Psiquikam Risk no verifica la fuente ni valida clínicamente el antecedente.</p><form className="inline-form" onSubmit={addEvent}>
+      <section className="panel" id="events"><h2>Antecedentes cardiovasculares declarados</h2><p className="muted small">La procedencia mostrada es declarada por el titular; Psiquikam Risk no verifica la fuente ni valida clínicamente el antecedente.</p><form className="inline-form" onSubmit={addEvent}>
         <label>Tipo de antecedente<select value={eventType} onChange={(e) => setEventType(e.target.value)}>{eventOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
         <label>Fecha (opcional)<input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)}/></label>
         <button disabled={busy}>Agregar antecedente</button>
       </form>
       <div className="simple-list">{eventList.length === 0 ? <p className="muted">No se han registrado antecedentes.</p> : eventList.map((item) => <div className="list-row" key={item.id}><span>{eventOptions.find(([code]) => code === item.event_type)?.[1] || item.event_type}</span><small>{item.event_date || 'Fecha no informada'} · {item.source === 'self_reported' ? 'Autodeclarado' : 'Origen atribuido: profesional'} · No verificado</small></div>)}</div></section>
-      <section className="panel"><div className="panel-heading"><h2>Historial de observaciones</h2><span className="count">{observations.length}</span></div><p className="muted small">La procedencia de cada observación es atribuida por el titular y no se verifica de forma independiente. Los valores no se validan clínicamente ni se interpretan de forma automática.</p>
-        {groupedObservations.length === 0 ? <p className="muted">Todavía no hay observaciones registradas.</p> : <div className="table-wrap"><table><thead><tr><th>Parámetro</th><th>Valor</th><th>Fecha</th><th>Origen</th><th></th></tr></thead><tbody>{groupedObservations.map((item) => <tr key={item.id}><td>{observationOptions[item.code]?.label || item.code}</td><td>{item.value} {item.unit}</td><td>{new Date(item.observed_at).toLocaleString('es-CO')}</td><td>{item.source === 'manual' ? 'Ingreso manual' : item.source} · No verificado</td><td><button className="text-danger" disabled={busy} onClick={() => void archiveObservation(item.id)}>Archivar</button></td></tr>)}</tbody></table></div>}
+      <section className="panel" id="observations"><div className="panel-heading"><h2>Historial de observaciones</h2><div className="history-heading-actions"><span className="count">{observations.length}</span><button type="button" className="secondary small-button" disabled={observations.length === 0} onClick={exportObservationsCsv}>Descargar CSV</button></div></div><p className="muted small">La procedencia de cada observación es atribuida por el titular y no se verifica de forma independiente. Los valores no se validan clínicamente ni se interpretan de forma automática.</p>
+        {groupedObservations.length === 0 ? <p className="muted">Todavía no hay observaciones registradas.</p> : <div className="table-wrap"><table><thead><tr><th>Parámetro</th><th>Valor</th><th>Fecha</th><th>Origen</th><th></th></tr></thead><tbody>{groupedObservations.map((item) => <tr key={item.id}><td>{observationOptions[item.code]?.label || item.code}</td><td>{item.value} {item.unit}</td><td>{new Date(item.observed_at).toLocaleString('es-CO')}</td><td>{item.synthetic_demo ? 'Dato sintético de demostración' : item.source === 'manual' ? 'Ingreso manual' : item.source} · No verificado</td><td><button className="text-danger" disabled={busy} onClick={() => void archiveObservation(item.id)}>Archivar</button></td></tr>)}</tbody></table></div>}
       </section>
+      <section className="panel" id="conditions">
+        <div className="panel-heading"><div><p className="eyebrow">REGISTRO DESCRIPTIVO</p><h2>Condiciones de salud declaradas</h2></div><span className="count">{conditions.length}</span></div>
+        <p className="muted small">Registra condiciones comunicadas por el titular. El origen es autodeclarado y no se verifica clínicamente. El estado permite actualizar el registro sin borrar su trazabilidad.</p>
+        <form className="condition-form" onSubmit={addCondition}>
+          <label>Condición<select value={conditionCode} onChange={(e) => { const code = e.target.value; setConditionCode(code); setConditionDisplayName(conditionOptions.find(([item]) => item === code)?.[1] || ''); }}>
+            {conditionOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select></label>
+          <label>Nombre o detalle descriptivo<input required maxLength={160} value={conditionDisplayName} onChange={(e) => setConditionDisplayName(e.target.value)} /></label>
+          <label>Estado<select value={conditionStatus} onChange={(e) => setConditionStatus(e.target.value as HealthConditionStatus)}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></label>
+          <label>Fecha de inicio (opcional)<input type="date" value={conditionOnsetDate} onChange={(e) => setConditionOnsetDate(e.target.value)} /></label>
+          <button disabled={busy}>Registrar condición</button>
+        </form>
+        {conditions.length === 0 ? <div className="empty-state"><strong>No hay condiciones declaradas.</strong><span>Los registros que agregues aparecerán aquí.</span></div> : <div className="table-wrap"><table><thead><tr><th>Condición</th><th>Fecha de inicio</th><th>Origen</th><th>Estado registrado</th><th>Acción</th></tr></thead><tbody>
+          {conditions.map((item) => <tr key={item.id}><td><strong>{item.display_name}</strong><small className="table-subtext">{item.code}</small></td><td>{item.onset_date || 'No informada'}</td><td>{item.source === 'self_reported' ? 'Autodeclarada' : 'Atribuida a profesional'}</td><td><select aria-label={`Estado de ${item.display_name}`} value={conditionStatusDrafts[item.id] || item.status} onChange={(e) => setConditionStatusDrafts((current) => ({ ...current, [item.id]: e.target.value as HealthConditionStatus }))}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></td><td><button type="button" className="secondary small-button" disabled={busy || (conditionStatusDrafts[item.id] || item.status) === item.status} onClick={() => void updateConditionStatus(item)}>Guardar</button></td></tr>)}
+        </tbody></table></div>}
+        <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente en el servidor.</p>
+      </section>
+      <ObservationTrendChart observations={observations} />
       <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido.</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
     </>}
-    <footer>Psiquikam Risk · Versión 0.1.0-dev · Registro de información declarada · Sin cálculos de riesgo habilitados</footer>
+    <footer>Psiquikam Risk · Versión 0.6.0-dev · SCORE2-PURE Colombia experimental · Datos sintéticos</footer>
   </main>;
 }
 
 function Brand() {
-  return <div className="brand"><div className="brand-mark">PR</div><div><strong>PSIQUIKAM RISK</strong><span>Salud cardiovascular personal</span></div></div>;
+  return <div className="brand"><img className="brand-logo" src="/brand/psiquikam-risk-horizontal.svg" alt="Psiquikam Risk" /></div>;
 }
 
 function Feedback({ message, error }: { message: string; error: string }) {

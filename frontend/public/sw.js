@@ -1,12 +1,17 @@
-const CACHE_NAME = 'psiquikam-risk-shell-v1';
+const CACHE_NAME = 'psiquikam-risk-shell-v3-brand-0-6-0';
+const CACHE_PREFIX = 'psiquikam-risk-shell-';
 const SHELL_FILES = [
   '/',
   '/index.html',
-  '/assets/app.js',
-  '/assets/style.css',
   '/manifest.webmanifest',
+  '/favicon.svg',
   '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '/icons/icon-512.png',
+  '/icons/icon-512-maskable.png',
+  '/icons/apple-touch-icon.png',
+  '/icons/favicon-32.png',
+  '/brand/psiquikam-risk-horizontal.svg',
+  '/brand/psiquikam-icono.svg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -16,18 +21,42 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+    caches.keys().then((keys) => Promise.all(
+      keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)),
+    )),
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/health/')) {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Never cache authenticated API responses, health status or application data.
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/health/')) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put('/index.html', response.clone());
+        return response;
+      } catch {
+        return (await cache.match(request)) || (await cache.match('/index.html')) || Response.error();
+      }
+    })());
     return;
   }
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
-  );
+
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/brand/') || url.pathname === '/favicon.svg' || url.pathname === '/manifest.webmanifest') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone());
+      return response;
+    })());
+  }
 });

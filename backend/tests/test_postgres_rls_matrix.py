@@ -24,6 +24,7 @@ TABLES = (
     "cardiovascular_events",
     "observations",
     "audit_events",
+    "risk_calculations",
 )
 
 INSERTS = {
@@ -65,6 +66,13 @@ INSERTS = {
         VALUES
         (:id, :user_id, 'rls.test', 'test_record', 'success', :now)
     """,
+    "risk_calculations": """
+        INSERT INTO risk_calculations
+        (id, user_id, model_code, model_version, risk_percent, input_snapshot, computed_at)
+        VALUES
+        (:id, :user_id, 'SCORE2-PURE-CO', '1.0.0', 3.25,
+         CAST(:snapshot AS json), :now)
+    """,
 }
 
 
@@ -104,6 +112,7 @@ def _insert_owned_row(
         "now": now,
         "purposes": json.dumps(["personal_health_record"]),
         "notice_hash": "a" * 64,
+        "snapshot": json.dumps({"synthetic": True}),
     }
     connection.execute(text(INSERTS[table]), params)
 

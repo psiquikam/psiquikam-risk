@@ -7,16 +7,54 @@ services:
       POSTGRES_DB: psiquikam_risk
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-local_pg_admin_password_change}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local_app_db_password_change}
     volumes:
       - postgres_data:/var/lib/postgresql
-      - ./database/init-app-role.sh:/docker-entrypoint-initdb.d/01-init-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d psiquikam_risk"]
       interval: 5s
       timeout: 5s
       retries: 20
     restart: unless-stopped
+
+  # Reconciles roles and ownership for both new and already-existing volumes.
+  # This short-lived administrative container is separate from the web process.
+  db-roles:
+    image: postgres:18-alpine
+    env_file:
+      - .env.migrate
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_DB: psiquikam_risk
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-local_pg_admin_password_change}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-local_app_db_password_change}
+      APP_ENV: ${APP_ENV:-development}
+    volumes:
+      - ./database/init-app-role.sh:/scripts/init-app-role.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/init-app-role.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Alembic runs with a dedicated DDL role. Its secret is never passed to backend.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - .env.migrate
+    entrypoint: ["/bin/sh", "-e", "-c"]
+    command:
+      - |
+        set -eu
+        export MIGRATOR_DATABASE_URL="postgresql+psycopg://psiquikam_migrator:$${MIGRATOR_DB_PASSWORD}@db:5432/psiquikam_risk"
+        exec alembic upgrade head
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    restart: "no"
 
   redis:
     image: redis:8-alpine
@@ -45,7 +83,15 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       MAIL_HOST: mailpit
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      # Do not pass database administrator or migration secrets to the web process.
+      POSTGRES_ADMIN_PASSWORD: ""
+      POSTGRES_PASSWORD: ""
+      APP_DB_PASSWORD: ""
+      MIGRATOR_DB_PASSWORD: ""
+      MIGRATOR_DATABASE_URL: ""
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -74,14 +120,61 @@ services:
     image: postgres:18-alpine
     env_file:
       - .env.test
+    environment:
+      # The database daemon needs only its own bootstrap credentials.
+      APP_DB_PASSWORD: ""
+      APP_SECRET_KEY: ""
+      JWT_SECRET_KEY: ""
+      DATABASE_URL: ""
+      TEST_DATABASE_URL: ""
+      MIGRATOR_DB_PASSWORD: ""
+      MIGRATOR_DATABASE_URL: ""
     volumes:
       - postgres_test_data:/var/lib/postgresql
-      - ./database/init-app-role.sh:/docker-entrypoint-initdb.d/01-init-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d psiquikam_risk"]
       interval: 5s
       timeout: 5s
       retries: 20
+
+  db-test-roles:
+    profiles:
+      - testing
+    image: postgres:18-alpine
+    env_file:
+      - .env.test
+      - .env.test.migrate
+    environment:
+      PGHOST: db-test
+      PGPORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_DB: psiquikam_risk
+    volumes:
+      - ./database/init-app-role.sh:/scripts/init-app-role.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/init-app-role.sh"]
+    depends_on:
+      db-test:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-test:
+    profiles:
+      - testing
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - .env.test.migrate
+    entrypoint: ["/bin/sh", "-e", "-c"]
+    command:
+      - |
+        set -eu
+        export MIGRATOR_DATABASE_URL="postgresql+psycopg://psiquikam_migrator:$${MIGRATOR_DB_PASSWORD}@db-test:5432/psiquikam_risk"
+        exec alembic upgrade head
+    depends_on:
+      db-test-roles:
+        condition: service_completed_successfully
+    restart: "no"
 
   test:
     profiles:
@@ -91,10 +184,17 @@ services:
       dockerfile: Dockerfile.test
     env_file:
       - .env.test
+    environment:
+      # Tests connect through DATABASE_URL as psiquikam_app, never as database admin.
+      POSTGRES_ADMIN_PASSWORD: ""
+      POSTGRES_PASSWORD: ""
+      APP_DB_PASSWORD: ""
+      MIGRATOR_DB_PASSWORD: ""
+      MIGRATOR_DATABASE_URL: ""
     depends_on:
-      db-test:
-        condition: service_healthy
-    command: ["sh", "-c", "alembic upgrade head && python -m pytest -q"]
+      migrate-test:
+        condition: service_completed_successfully
+    command: ["python", "-m", "pytest", "-q"]
 
 volumes:
   postgres_data:

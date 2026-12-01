@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from app.domain.validation import calculate_care_route, normalise_email, validate_observation, validate_profile
+from app.domain.validation import calculate_age, calculate_care_route, normalise_email, validate_observation, validate_profile
 
 
 def test_email_is_trimmed_and_case_normalised():
@@ -60,3 +60,37 @@ def test_care_route_blocks_first_event_route_when_history_is_declared():
     assert calculate_care_route([]) == "primary_prevention_tracking"
     assert calculate_care_route(["myocardial_infarction"]) == "cardiovascular_history_review"
     assert calculate_care_route(["transient_ischemic_attack"]) == "cardiovascular_history_review"
+    # An unspecified item is still stored under cardiovascular antecedents;
+    # it cannot be interpreted as proof that no prior event exists.
+    assert calculate_care_route(["other"]) == "cardiovascular_history_review"
+
+
+def test_validate_profile_records_hypertension_type():
+    primary = validate_profile({
+        "has_hypertension_diagnosis": True,
+        "hypertension_type": "primary",
+    })
+    assert primary["hypertension_type"] == "primary"
+
+    secondary = validate_profile({
+        "has_hypertension_diagnosis": True,
+        "hypertension_type": "secondary",
+    })
+    assert secondary["hypertension_type"] == "secondary"
+
+    with pytest.raises(ValueError):
+        validate_profile({
+            "has_hypertension_diagnosis": False,
+            "hypertension_type": "primary",
+        })
+
+    with pytest.raises(ValueError):
+        validate_profile({
+            "has_hypertension_diagnosis": True,
+            "hypertension_type": "other",
+        })
+
+
+def test_calculate_age_uses_full_birthday_boundary():
+    assert calculate_age(date(1986, 11, 28), date(2026, 11, 27)) == 39
+    assert calculate_age(date(1986, 11, 27), date(2026, 11, 27)) == 40

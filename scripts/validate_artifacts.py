@@ -18,7 +18,7 @@ REQUIRED_PATHS = {
     "/me/profile": {"get", "put"},
     "/me/observations": {"get", "post"},
 }
-FORBIDDEN_ROUTE_TERMS = ("risk-assessments", "risk-calculations", "clinical-alerts", "triage", "prescriptions")
+FORBIDDEN_ROUTE_TERMS = ("risk-assessments", "clinical-alerts", "triage", "prescriptions")
 PROTECTED_TABLES = {
     "consent_events", "user_profiles", "health_conditions",
     "cardiovascular_events", "observations", "audit_events",
@@ -64,8 +64,10 @@ def main() -> int:
     failures: list[str] = []
     openapi_path = ROOT / "docs/architecture/api/openapi.yaml"
     compose_path = ROOT / "docker-compose.yml"
+    render_path = ROOT / "render.yaml"
     openapi = load_yaml(openapi_path, failures)
     compose = load_yaml(compose_path, failures)
+    render = load_yaml(render_path, failures)
 
     if openapi is not None:
         if openapi.get("openapi") != "3.1.0":
@@ -115,6 +117,53 @@ def main() -> int:
         if not backend.get("depends_on"):
             failures.append("Backend must declare startup dependencies/health ordering")
 
+    if render is not None:
+        services = render.get("services", [])
+        preprod = next((item for item in services if item.get("name") == "psiquikam-risk-api-preprod"), None)
+        if preprod is None:
+            failures.append("Render Blueprint must define the private preproduction API")
+        else:
+            if preprod.get("runtime") != "docker" or preprod.get("rootDir") != "backend":
+                failures.append("Render preproduction API must build the backend Docker context")
+            if preprod.get("preDeployCommand") != "alembic upgrade head":
+                failures.append("Render must run Alembic before starting the API")
+            if preprod.get("autoDeployTrigger") != "off":
+                failures.append("Render preproduction auto-deploy must remain disabled until manually approved")
+            env = {item.get("key"): item.get("value") for item in preprod.get("envVars", [])}
+            if env.get("APP_ENV") != "development" or env.get("ALLOW_SYNTHETIC_HEALTH_DATA") != "true":
+                failures.append("Render Blueprint must remain in synthetic-data preproduction mode")
+            required_false = (
+                "PRIVACY_NOTICE_APPROVED", "PRODUCTION_RELEASE_APPROVED",
+                "RIGHTS_WORKFLOW_IMPLEMENTED", "RETENTION_POLICY_APPROVED",
+                "PROCESSORS_AND_LOCATION_APPROVED", "INCIDENT_RESPONSE_APPROVED",
+                "REGULATORY_REVIEW_APPROVED", "SECURITY_ASSESSMENT_APPROVED",
+                "BACKUP_RECOVERY_TESTED",
+            )
+            for key in required_false:
+                if env.get(key) != "false":
+                    failures.append(f"Render preproduction must keep {key}=false")
+
+    vercel_path = ROOT / "frontend/vercel.json"
+    try:
+        import json
+        vercel = json.loads(vercel_path.read_text(encoding="utf-8"))
+        api_headers = next((item for item in vercel.get("headers", []) if item.get("source") == "/api/(.*)"), None)
+        if api_headers is None or not any(h.get("key") == "Cache-Control" and "no-store" in h.get("value", "") for h in api_headers.get("headers", [])):
+            failures.append("Vercel API routes must disable caching")
+    except Exception as exc:  # noqa: BLE001
+        failures.append(f"frontend/vercel.json: {exc}")
+
+    gateway_path = ROOT / "frontend/api/[...path].js"
+    gateway = gateway_path.read_text(encoding="utf-8") if gateway_path.exists() else ""
+    for marker in ("BACKEND_ORIGIN", "PSIQUIKAM_BACKEND_PROXY_SECRET", "x-psiquikam-proxy-key", "https:"):
+        if marker not in gateway:
+            failures.append(f"Vercel API gateway is missing required control: {marker}")
+
+    entrypoint_path = ROOT / "backend/entrypoint.sh"
+    entrypoint = entrypoint_path.read_text(encoding="utf-8") if entrypoint_path.exists() else ""
+    if 'APP_PORT="${PORT:-5000}"' not in entrypoint:
+        failures.append("Backend entrypoint must listen on the Render-provided PORT")
+
     srs_path = ROOT / "docs/requirements/SRS_v0.5.md"
     if not srs_path.exists():
         failures.append("SRS v0.5 baseline document is missing")
@@ -158,7 +207,8 @@ def main() -> int:
 
     print(
         "Artifact validation passed: OpenAPI local references and required routes; "
-        "Compose services; restricted PostgreSQL role; forced RLS declarations; "
+        "Compose services; Render synthetic-preproduction gates; Vercel no-store/API gateway; "
+        "Render PORT binding; restricted PostgreSQL role; forced RLS declarations; "
         "PWA API-cache exclusions; and repository secret hygiene."
     )
     return 0

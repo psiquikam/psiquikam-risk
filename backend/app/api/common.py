@@ -15,6 +15,18 @@ def api_error(status: int, code: str, message: str):
     return jsonify(error={"code": code, "message": message}), status
 
 
+def get_json_object():
+    """Return a JSON object or a consistent 400 response for malformed bodies."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return None, api_error(
+            400,
+            "invalid_json_body",
+            "El cuerpo de la solicitud debe ser un objeto JSON válido",
+        )
+    return payload, None
+
+
 def require_auth(function):
     @wraps(function)
     def decorated(*args, **kwargs):

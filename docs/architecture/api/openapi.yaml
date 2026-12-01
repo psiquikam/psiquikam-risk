@@ -1,11 +1,14 @@
 openapi: 3.1.0
 info:
   title: Psiquikam Risk API
-  version: 0.1.0-dev
+  version: 0.6.0-dev
   description: >-
-    API del Incremento 1 para cuenta, consentimiento opcional, perfil cardiovascular
-    declarado, antecedentes y observaciones longitudinales. No habilita cálculo de riesgo,
-    diagnóstico, alertas clínicas, triaje ni prescripción.
+    API de demostración para autenticación, consentimiento de datos de salud, perfil
+    cardiovascular declarado, antecedentes, condiciones de salud, observaciones longitudinales,
+    tendencias descriptivas, carga de expediente sintético de demostración y estimaciones experimentales SCORE2-PURE-CO con historial persistido.
+    No proporciona diagnóstico,
+    alertas clínicas, triaje ni prescripción. Uso exclusivo con datos sintéticos; no autorizada
+    para uso asistencial.
 servers:
   - url: /api/v1
     description: API de mismo origen
@@ -20,6 +23,7 @@ tags:
   - name: Events
   - name: Conditions
   - name: Observations
+  - name: RiskCalculations
 paths:
   /auth/privacy-notice:
     get:
@@ -57,6 +61,29 @@ paths:
       responses:
         '202':
           description: Instrucciones enviadas o solicitud procesada sin revelar existencia previa
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /auth/resend-verification:
+    post:
+      tags: [PublicAuth]
+      security: []
+      summary: Reenviar enlace de verificación para una cuenta pendiente
+      description: Emite un token nuevo de un solo uso para cuentas pendientes, invalida enlaces anteriores y mantiene una respuesta no enumerativa para direcciones desconocidas o cuentas ya activas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        '202':
+          description: Solicitud procesada sin revelar la existencia o el estado de la cuenta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Message'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '429': {$ref: '#/components/responses/RateLimited'}
   /auth/verify-email:
@@ -226,6 +253,41 @@ paths:
               schema: {$ref: '#/components/schemas/ConsentResult'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+  /me/demo-data/seed:
+    post:
+      tags: [Account]
+      summary: Cargar un expediente sintético de demostración en una cuenta vacía
+      description: >-
+        Solo funciona en APP_ENV development/test con ALLOW_SYNTHETIC_HEALTH_DATA=true,
+        requiere consentimiento de salud activo y un expediente sin perfil, observaciones,
+        antecedentes, condiciones ni cálculos. Crea un perfil ficticio y nueve observaciones
+        marcadas como sintéticas. No ejecuta el cálculo automáticamente ni sobrescribe datos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 0
+      responses:
+        '201':
+          description: Expediente sintético creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, demo_pack, profile_created, observations_created, conditions_created, cardiovascular_events_created]
+                properties:
+                  message: {type: string}
+                  demo_pack: {type: string, const: CV-ELIGIBLE-01}
+                  profile_created: {type: boolean, const: true}
+                  observations_created: {type: integer, const: 9}
+                  conditions_created: {type: integer, const: 1}
+                  cardiovascular_events_created: {type: integer, const: 0}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+        '404': {description: Funcionalidad no disponible fuera de desarrollo/test}
+        '409': {description: El expediente ya contiene datos y no puede sobrescribirse}
   /me/profile:
     get:
       tags: [Profile]
@@ -314,6 +376,33 @@ paths:
                   status: {type: string}
         '400': {$ref: '#/components/responses/BadRequest'}
         '403': {$ref: '#/components/responses/HealthConsentRequired'}
+  /me/conditions/{condition_id}:
+    patch:
+      tags: [Conditions]
+      summary: Actualizar el estado de una condición propia
+      description: >-
+        Solo permite actualizar el estado de una condición perteneciente al usuario autenticado.
+        La operación requiere consentimiento activo y queda registrada en auditoría.
+      parameters:
+        - in: path
+          name: condition_id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConditionStatusUpdate'}
+      responses:
+        '200':
+          description: Estado de la condición actualizado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConditionItem'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /me/observations:
     get:
       tags: [Observations]
@@ -364,6 +453,54 @@ paths:
               schema: {$ref: '#/components/schemas/Message'}
         '404': {$ref: '#/components/responses/NotFound'}
         '403': {$ref: '#/components/responses/HealthConsentRequired'}
+  /me/risk-calculations:
+    get:
+      tags: [RiskCalculations]
+      summary: Consultar historial propio de estimaciones SCORE2-PURE-CO
+      description: Requiere autenticación y consentimiento activo de datos de salud. Devuelve hasta 50 estimaciones del usuario autenticado, de la más reciente a la más antigua.
+      responses:
+        '200':
+          description: Historial propio de estimaciones
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RiskCalculationCollection'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+    post:
+      tags: [RiskCalculations]
+      summary: Calcular y guardar una estimación experimental SCORE2-PURE-CO
+      description: >-
+        Solo para demostración con datos sintéticos. La elegibilidad se calcula en servidor
+        usando el perfil y antecedentes declarados: Colombia, edad 40–69 años, sexo de
+        referencia femenino o masculino, hipertensión primaria declarada, diabetes ausente,
+        tabaquismo conocido y ausencia de antecedentes cardiovasculares establecidos.
+        Si se envían IDs de observaciones propias, el servidor recupera el valor, la unidad
+        y la fecha desde el expediente y guarda su procedencia en la instantánea inmutable.
+        Las entradas manuales también quedan identificadas como tales. El resultado no es
+        diagnóstico ni recomendación terapéutica y no está aprobado para uso asistencial.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Score2PureInput'}
+      responses:
+        '201':
+          description: Estimación calculada y persistida
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [calculation]
+                properties:
+                  calculation: {$ref: '#/components/schemas/RiskCalculation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/HealthConsentRequired'}
+        '422':
+          description: Perfil o antecedentes fuera de la población admitida por esta implementación
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
 components:
   securitySchemes:
     BearerAuth:
@@ -493,6 +630,7 @@ components:
         country_code: {type: string, pattern: '^[A-Z]{2}$'}
         smoking_status: {type: string, enum: [never, former, current, unknown]}
         has_hypertension_diagnosis: {type: [boolean, 'null']}
+        hypertension_type: {type: string, enum: [primary, secondary, unknown], default: unknown}
         has_diabetes_diagnosis: {type: [boolean, 'null']}
         has_chronic_kidney_disease: {type: [boolean, 'null']}
     ProfileResponse:
@@ -512,6 +650,7 @@ components:
         country_code: {type: string, pattern: '^[A-Z]{2}$'}
         smoking_status: {type: string, enum: [never, former, current, unknown]}
         has_hypertension_diagnosis: {type: [boolean, 'null']}
+        hypertension_type: {type: string, enum: [primary, secondary, unknown], default: unknown}
         has_diabetes_diagnosis: {type: [boolean, 'null']}
         has_chronic_kidney_disease: {type: [boolean, 'null']}
         care_route: {type: string, enum: [primary_prevention_tracking, cardiovascular_history_review]}
@@ -567,6 +706,12 @@ components:
           required: [id]
           properties:
             id: {type: string, format: uuid}
+    ConditionStatusUpdate:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, enum: [active, resolved, unknown]}
     ConditionCollection:
       type: object
       properties:
@@ -600,7 +745,94 @@ components:
           description: >-
             Origin attributed by the account holder; document/device authenticity
             and clinical validity are not independently verified.
+        synthetic_demo: {type: boolean, description: True only for server-generated demonstration observations.}
     ObservationCollection:
       type: object
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Observation'}}
+    Score2PureInput:
+      type: object
+      additionalProperties: false
+      required: [systolic_bp_mmhg, total_cholesterol, total_cholesterol_unit, hdl_cholesterol, hdl_cholesterol_unit, current_statin_use]
+      properties:
+        systolic_bp_mmhg: {type: number, minimum: 90, maximum: 200}
+        total_cholesterol: {type: number, exclusiveMinimum: 0}
+        total_cholesterol_unit: {type: string, enum: ['mg/dL', 'mmol/L']}
+        hdl_cholesterol: {type: number, exclusiveMinimum: 0}
+        hdl_cholesterol_unit: {type: string, enum: ['mg/dL', 'mmol/L']}
+        current_statin_use: {type: boolean}
+        measurement_observation_ids:
+          type: object
+          additionalProperties: false
+          description: >-
+            Referencias opcionales a observaciones propias. Cuando se incluye un ID,
+            el servidor recupera el valor, unidad y fecha desde PostgreSQL; no confía
+            en el valor equivalente enviado por el cliente.
+          properties:
+            systolic_bp_mmhg: {type: string, format: uuid}
+            total_cholesterol: {type: string, format: uuid}
+            hdl_cholesterol: {type: string, format: uuid}
+    RiskCalculationMeasurementSource:
+      type: object
+      required: [source_type, recorded_value, recorded_unit]
+      properties:
+        source_type: {type: string, enum: [manual, observation]}
+        observation_id: {type: string, format: uuid}
+        observed_at: {type: string, format: date-time}
+        recorded_source: {type: string, enum: [manual, laboratory_report_transcribed, device_recorded]}
+        recorded_value: {type: string}
+        recorded_unit: {type: string}
+        synthetic_demo: {type: boolean}
+    RiskCalculationMeasurementSources:
+      type: object
+      description: >-
+        Procedencia de las tres mediciones utilizadas. Puede no estar presente en
+        estimaciones históricas creadas antes de la versión 0.5.0-dev.
+      properties:
+        systolic_bp_mmhg: {$ref: '#/components/schemas/RiskCalculationMeasurementSource'}
+        total_cholesterol: {$ref: '#/components/schemas/RiskCalculationMeasurementSource'}
+        hdl_cholesterol: {$ref: '#/components/schemas/RiskCalculationMeasurementSource'}
+    RiskCalculationInputs:
+      type: object
+      required: [age_years, sex_for_reference_model, smoking_status, systolic_bp_mmhg, total_cholesterol_mmol_l, hdl_cholesterol_mmol_l, uncalibrated_score2_percent, high_risk_region_score2_percent, colombia_correction_factor, hypertension_declared, hypertension_type, diabetes_declared, chronic_kidney_disease_declared, current_statin_use, country_code]
+      properties:
+        age_years: {type: integer, minimum: 40, maximum: 69}
+        sex_for_reference_model: {type: string, enum: [female, male]}
+        smoking_status: {type: string, enum: [never, former, current]}
+        systolic_bp_mmhg: {type: number}
+        total_cholesterol_mmol_l: {type: number}
+        hdl_cholesterol_mmol_l: {type: number}
+        uncalibrated_score2_percent: {type: number}
+        high_risk_region_score2_percent: {type: number}
+        colombia_correction_factor: {type: number, enum: [0.61, 0.75]}
+        hypertension_declared: {type: boolean, const: true}
+        hypertension_type: {type: string, const: primary}
+        diabetes_declared: {type: boolean, const: false}
+        chronic_kidney_disease_declared: {type: [boolean, 'null']}
+        current_statin_use: {type: boolean}
+        country_code: {type: string, const: CO}
+        measurement_sources:
+          allOf:
+            - {$ref: '#/components/schemas/RiskCalculationMeasurementSources'}
+          description: >-
+            Disponible en cálculos creados desde 0.5.0-dev. Los registros históricos
+            anteriores pueden no incluir esta propiedad.
+    RiskCalculation:
+      type: object
+      required: [id, model_code, model_version, risk_percent, horizon_years, computed_at, inputs]
+      properties:
+        id: {type: string, format: uuid}
+        model_code: {type: string, const: SCORE2-PURE-CO}
+        model_version: {type: string, const: '1.0.0'}
+        risk_percent: {type: number, minimum: 0, maximum: 100}
+        horizon_years: {type: integer, const: 10}
+        computed_at: {type: string, format: date-time}
+        inputs: {$ref: '#/components/schemas/RiskCalculationInputs'}
+    RiskCalculationCollection:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/RiskCalculation'}

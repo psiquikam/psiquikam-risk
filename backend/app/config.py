@@ -13,6 +13,7 @@ class Settings:
     database_url: str
     redis_url: str
     public_base_url: str
+    proxy_shared_secret: str
     mail_host: str
     mail_port: int
     mail_username: str
@@ -51,6 +52,7 @@ class Settings:
             database_url=os.getenv("DATABASE_URL", "sqlite+pysqlite:///:memory:"),
             redis_url=os.getenv("REDIS_URL", "memory://"),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "http://localhost:8080").rstrip("/"),
+            proxy_shared_secret=os.getenv("PROXY_SHARED_SECRET", ""),
             mail_host=os.getenv("MAIL_HOST", "localhost"),
             mail_port=int(os.getenv("MAIL_PORT", "1025")),
             mail_username=os.getenv("MAIL_USERNAME", ""),
@@ -87,6 +89,8 @@ class Settings:
             raise RuntimeError("Los tiempos de sesión deben ser positivos")
         if self.cookie_samesite not in {"Lax", "Strict", "None"}:
             raise RuntimeError("COOKIE_SAMESITE no es válido")
+        if self.proxy_shared_secret and len(self.proxy_shared_secret) < 32:
+            raise RuntimeError("PROXY_SHARED_SECRET debe tener al menos 32 caracteres")
         if self.app_env == "production":
             for label, secret in (("APP_SECRET_KEY", self.app_secret_key), ("JWT_SECRET_KEY", self.jwt_secret_key)):
                 if len(secret) < 32 or secret.lower().startswith("change-this"):
@@ -97,14 +101,12 @@ class Settings:
             database = make_url(self.database_url)
             if database.username != "psiquikam_app" or not database.password or len(database.password) < 32:
                 raise RuntimeError("DATABASE_URL debe usar el rol restringido psiquikam_app y una contraseña aleatoria de al menos 32 caracteres")
-            for variable in ("APP_DB_PASSWORD", "POSTGRES_ADMIN_PASSWORD"):
-                secret = os.getenv(variable, "")
-                if len(secret) < 32 or secret in {"local_app_db_password_change", "local_pg_admin_password_change"}:
-                    raise RuntimeError(f"{variable} debe ser un secreto aleatorio de al menos 32 caracteres")
             if not self.public_base_url.startswith("https://"):
                 raise RuntimeError("PUBLIC_BASE_URL debe utilizar HTTPS en producción")
             if not self.cookie_secure:
                 raise RuntimeError("COOKIE_SECURE debe estar habilitado en producción")
+            if len(self.proxy_shared_secret) < 32:
+                raise RuntimeError("Producción requiere PROXY_SHARED_SECRET para proteger la API detrás del gateway web")
             if self.mail_host == "mailpit" or not self.mail_use_tls:
                 raise RuntimeError("Producción requiere un servicio SMTP autorizado con TLS")
             if not self.privacy_notice_approved:

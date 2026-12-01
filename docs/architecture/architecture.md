@@ -3,13 +3,13 @@
 | Control | Valor |
 |---|---|
 | Identificador | PR-ARC-001 |
-| Versión | 1.0 |
-| Fecha | 24 de noviembre de 2026 |
-| Estado | Diseño de referencia del Incremento 1 |
+| Versión | 1.1 |
+| Fecha | 30 de noviembre de 2026 |
+| Estado | Arquitectura implementada en 0.4.0-dev; pendientes validaciones de aceptación y liberación |
 
 ## 1. Estilo arquitectónico
 
-Aplicación web progresiva de mismo origen, con frontend React + TypeScript y backend Flask organizado como monolito modular. PostgreSQL almacena cuentas y expediente personal. Docker Compose define el entorno local. Nginx sirve el frontend compilado y enruta `/api/` al backend.
+Aplicación web progresiva de mismo origen, con frontend React + TypeScript y backend Flask organizado como monolito modular. PostgreSQL almacena cuentas, expediente personal y las instantáneas versionadas de estimaciones experimentales. Docker Compose define el entorno local. Nginx sirve el frontend compilado y enruta `/api/` al backend.
 
 La separación en módulos lógicos evita introducir microservicios, colas o servicios de dominio independientes antes de que exista una necesidad operacional demostrada.
 
@@ -17,7 +17,7 @@ La separación en módulos lógicos evita introducir microservicios, colas o ser
 
 | Componente | Tecnología | Responsabilidad |
 |---|---|---|
-| Cliente web/PWA | React, TypeScript, Vite | Registro, autenticación, consentimiento, perfil, antecedentes y observaciones. |
+| Cliente web/PWA | React, TypeScript, Vite | Registro, autenticación, consentimiento, perfil, antecedentes, condiciones declaradas, observaciones, tendencias descriptivas, cálculo experimental e informes. |
 | Web server | Nginx | Servir assets, aplicar encabezados, proxy de mismo origen y política de caché. |
 | API | Flask | Validación, autenticación, autorización, control de consentimiento y lógica de aplicación. |
 | Persistencia | SQLAlchemy 2 | Mapeo relacional y transacciones. |
@@ -101,7 +101,7 @@ psiquikam-risk/
 
 Las entidades se describen en `data-dictionary.csv` y la relación en `diagrams/erd.puml`.
 
-Las tablas con datos vinculados a una persona (`consent_events`, `user_profiles`, `health_conditions`, `cardiovascular_events`, `observations`, `audit_events`) aplican:
+Las tablas con datos vinculados a una persona (`consent_events`, `user_profiles`, `health_conditions`, `cardiovascular_events`, `observations`, `risk_calculations`, `audit_events`) aplican:
 
 - `ENABLE ROW LEVEL SECURITY`;
 - `FORCE ROW LEVEL SECURITY`;
@@ -122,15 +122,19 @@ La conexión de la API y la ejecución de migraciones usan `psiquikam_app`. Este
 | Verificación/restablecimiento | Token aleatorio, hash persistido, propósito, expiración y consumo de un solo uso. |
 | Recuperación | Respuesta pública no enumera existencia de cuenta; restablecer contraseña revoca sesiones previas. |
 
-## 7. Contrato de API
+## 7. Contrato de API y motor experimental
 
 El contrato OpenAPI es `api/openapi.yaml`. Todos los errores siguen `{"error":{"code":"...","message":"..."}}`. Las respuestas API se marcan `Cache-Control: no-store`.
 
-No existen rutas de cálculo de riesgo, alertas clínicas, triaje ni prescripción.
+La API incluye operaciones propias para registrar/listar condiciones, actualizar su estado, registrar/listar/archivar observaciones y calcular/consultar estimaciones SCORE2-PURE-CO. La propiedad de cada recurso se deriva de la sesión autenticada; las operaciones de salud exigen consentimiento activo y las actualizaciones de condiciones se auditan.
+
+El único motor incorporado en esta versión es `SCORE2-PURE-CO` `1.0.0`, marcado como experimental y limitado a la elegibilidad implementada por el servicio. La API conserva una instantánea de las variables, el porcentaje obtenido, la identificación del algoritmo y su versión. El registro de enfermedad renal crónica se incorpora como contexto/advertencia cuando aparece en el perfil o en las condiciones declaradas; no se introduce un factor de corrección ni se altera el cálculo por esa declaración.
+
+No se implementan diagnósticos, alertas clínicas, triaje ni prescripción. ASCVD y SCORE2-LAC no forman parte de este incremento. El motor no se encuentra validado ni autorizado para uso asistencial.
 
 ## 8. PWA y almacenamiento local
 
-La PWA usa `manifest.webmanifest` y un service worker que almacena exclusivamente el shell estático (documento raíz, manifest, iconos y assets versionados). Las rutas `/api/` y `/health/` no se interceptan ni cachean. Tokens, cookies y expediente no se copian a IndexedDB, Cache Storage, localStorage o sessionStorage.
+La PWA usa `manifest.webmanifest` y un service worker con caché versionada para el shell estático y los assets de frontend. La navegación usa estrategia network-first; las rutas `/api/` y `/health/` se excluyen expresamente de caché y no se almacenan datos del expediente. Tokens, cookies y expediente no se copian a IndexedDB, Cache Storage, localStorage o sessionStorage.
 
 La disponibilidad offline del Incremento 1 es limitada a la presentación del shell. El expediente requiere conexión. No existe sincronización local diferida de observaciones.
 
@@ -151,9 +155,8 @@ La disponibilidad offline del Incremento 1 es limitada a la presentación del sh
 | PWA de mismo origen | Una sola interfaz para escritorio y móvil, sin almacenar expediente offline. | Funciones sin conexión reducidas. |
 | PostgreSQL + RLS | Control de acceso por fila como defensa adicional. | Exige contexto transaccional y rol no privilegiado; pruebas deben ejecutarse en PostgreSQL real. |
 | Consentimientos versionados | Separar finalidades y conservar evidencia. | Requiere gobernar cambios de avisos y textos. |
-| Modelos clínicos como módulos diferidos | Evitar puntuaciones sin calibración y validación. | El primer incremento no muestra porcentaje de riesgo. |
+| Motor clínico experimental y versionado | Permitir demostración técnica reproducible sin presentarlo como herramienta clínica validada. | Solo se incorpora SCORE2-PURE-CO 1.0.0; requiere revisión clínica y validación independiente antes de cualquier uso asistencial. |
 
 ## 11. Restricciones de uso
 
-El sistema es un prototipo de registro personal con datos sintéticos. Los antecedentes son declarados y no equivalen a diagnósticos verificados. No se han implementado cálculos, alarmas clínicas, interpretación de laboratorio ni prescripción. El uso productivo queda bloqueado por decisiones y controles pendientes.
-
+El sistema es un prototipo de registro personal con datos sintéticos. Los antecedentes son declarados y no equivalen a diagnósticos verificados. El cálculo experimental SCORE2-PURE-CO está implementado, pero no se encuentra validado para uso asistencial. No existen alarmas clínicas, interpretación automática de laboratorio ni prescripción. El uso productivo queda bloqueado por decisiones y controles pendientes.

@@ -21,3 +21,5 @@
 | REL-G17 | Respaldo y recuperación | Respaldo cifrado, restauración ensayada y objetivos de recuperación aprobados | PENDIENTE |
 
 La configuración de producción exige además activar `REGULATORY_REVIEW_APPROVED`, `SECURITY_ASSESSMENT_APPROVED` y `BACKUP_RECOVERY_TESTED`. Todos los gates pendientes deben cerrarse antes de despliegue productivo o incorporación de datos de salud reales.
+
+| REL-G18 | Gateway de API preproducción | Llamadas directas a Render bloqueadas sin secreto y tráfico Vercel→Render aceptado | PENDIENTE DE ACEPTACIÓN REMOTA |

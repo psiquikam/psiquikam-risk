@@ -1,113 +1,110 @@
 # Psiquikam Risk
 
-**Plataforma personal de registro y seguimiento de información cardiovascular.**
+**Aplicación web demostrativa para registro y seguimiento personal de información cardiovascular.**
 
-Repositorio de desarrollo del primer incremento técnico: registro de cuenta, autenticación, consentimiento explícito para datos de salud, perfil cardiovascular declarado y observaciones longitudinales. La distribución se realiza como PWA instalable mediante una interfaz React/TypeScript, API Flask y PostgreSQL, con ejecución local reproducible mediante Docker Compose.
+Versión de trabajo: **0.6.0-dev**. La aplicación reúne una PWA en React/TypeScript, una API Flask, PostgreSQL y Redis. Su ejecución local se realiza con Docker Compose.
 
-> **Entorno de demostración:** la configuración incluida está destinada exclusivamente a pruebas con datos sintéticos. No introduzca información sanitaria real. El aviso de privacidad local es una fixture de desarrollo, no un aviso aprobado ni una autorización válida para tratar datos reales.
+> **Uso exclusivo con datos sintéticos.** Esta versión es demostrativa y experimental. No debe utilizarse para atención clínica, diagnóstico, decisiones terapéuticas ni para registrar información sanitaria real. El aviso de privacidad local y el consentimiento de prueba no autorizan tratamiento real de datos sensibles.
 
-## Alcance de esta versión
+## Qué funciona en esta versión
 
-Incluye:
+- Registro de cuenta, verificación de correo, reenvío de enlaces vencidos, inicio/cierre de sesión y recuperación de contraseña.
+- Sesión renovable con cookie `HttpOnly`, token de acceso de corta duración y protección CSRF.
+- Consentimiento técnico de demostración para habilitar el expediente de datos sintéticos.
+- Perfil cardiovascular declarado: fecha de nacimiento, sexo de referencia, país, tabaquismo, hipertensión y tipo de hipertensión, diabetes y enfermedad renal crónica.
+- Registro longitudinal de observaciones con fecha, unidad y procedencia atribuida por el titular.
+- Tendencias descriptivas de hasta 12 observaciones por parámetro, sin interpretación clínica automática y sin mezclar unidades distintas.
+- Exportación CSV independiente del historial de observaciones.
+- Registro de condiciones de salud declaradas, estado modificable (activa/resuelta/no especificado) y trazabilidad de cambios.
+- Registro de antecedentes cardiovasculares declarados.
+- Motor experimental **SCORE2-PURE-CO v1.0.0** para su población delimitada, con cálculo a 10 años, persistencia de la instantánea de entradas y consulta del historial.
+- Recuperación de la última estimación guardada, consulta de resultados previos y exportación del historial a CSV.
+- Impresión del informe de una estimación; desde el diálogo del navegador se puede seleccionar «Guardar como PDF».
+- Carga guiada de un expediente sintético elegible, disponible solo en desarrollo/test, con nueve observaciones marcadas como sintéticas, sin eventos cardiovasculares y sin sobrescribir expedientes existentes.
+- Separación de los roles PostgreSQL de migración y aplicación, aislamiento de registros por usuario y políticas Row-Level Security (RLS).
 
-- Registro, verificación de correo, inicio y cierre de sesión.
-- Sesión renovable mediante cookie `HttpOnly`, token de acceso de corta duración y protección CSRF para operaciones autenticadas por cookie.
-- Hash de contraseñas Argon2id y limitación de intentos.
-- Registro versionado de consentimiento explícito para el tratamiento de datos sensibles.
-- Perfil personal y antecedentes declarados por el usuario.
-- Observaciones de presión arterial, antropometría y laboratorio, con unidad, fecha y procedencia atribuida por el titular (no verificada).
-- Aislamiento de registros por usuario en la API y políticas PostgreSQL Row-Level Security.
-- Auditoría de operaciones sin copiar valores clínicos a los metadatos de auditoría.
-- Pruebas unitarias y CI.
+## Alcance clínico del motor disponible
 
-No incluye ni activa: cálculo de riesgo cardiovascular, diagnóstico, triaje, umbrales de alertas clínicas, prescripción, modificación de tratamientos, OCR, carga de documentos, asistente generativo, wearables ni integración con historias clínicas.
+El único motor habilitado en esta versión es SCORE2-PURE-CO, documentado en [`docs/MOTOR_SCORE2_PURE_CO.md`](docs/MOTOR_SCORE2_PURE_CO.md). La API comprueba país, edad, sexo de referencia, hipertensión primaria, ausencia declarada de diabetes y ausencia de eventos cardiovasculares previos. El resultado conserva la versión del modelo y una instantánea de las entradas.
+
+**No están implementados ni habilitados ASCVD/Pooled Cohort Equations ni SCORE2-LAC.** No se deben presentar como funcionalidades disponibles. La adopción de otros modelos exige una decisión de versión y una revisión separada de población, desenlace, calibración, variables y casos de referencia. SCORE2-PURE-CO tampoco constituye validación clínica independiente ni autorización de uso asistencial.
+
+El motor no produce diagnósticos, categorías terapéuticas ni recomendaciones automáticas. La enfermedad renal crónica y otros modificadores clínicos no se incorporan matemáticamente; la interfaz advierte esta limitación. El uso actual de estatinas se registra en la instantánea, pero no modifica el cálculo.
 
 ## Arquitectura
 
-- `frontend/`: React, TypeScript, Vite, PWA estática y Nginx como proxy de mismo origen.
-- `backend/`: Flask, SQLAlchemy 2, Alembic, PostgreSQL, Argon2id, JWT de acceso y refresh tokens opacos rotatorios.
-- `database`: las migraciones Alembic definen el esquema y habilitan RLS forzado en tablas con datos de salud. El rol de ejecución `psiquikam_app` se inicializa como `NOSUPERUSER NOBYPASSRLS`; el backend no utiliza el superusuario de mantenimiento.
-- `docs/`: SRS v0.5 validado para el primer incremento, decisiones clínicas y de privacidad, arquitectura, plan de pruebas y despliegue.
+- `frontend/`: React 19, TypeScript, Vite, PWA y Nginx como proxy de mismo origen.
+- `backend/`: Flask, SQLAlchemy 2, Alembic, Argon2id, JWT de acceso y refresh tokens opacos rotatorios.
+- `database/`: inicialización/reconciliación de roles PostgreSQL.
+- `docs/`: arquitectura, SRS, seguridad, decisiones clínicas y guía de demostración.
+- `scripts/`: generación de secretos locales y utilidades operativas.
 
-## Requisitos de ejecución
+El rol `psiquikam_migrator` ejecuta Alembic. El backend opera con `psiquikam_app`, que no es propietario del esquema ni tiene `BYPASSRLS`. Los secretos locales se mantienen en archivos `.env` ignorados por Git y no deben incluirse en paquetes ni compartirse.
+
+## Requisitos
 
 - Docker Engine y Docker Compose v2.
-- Git.
+- Git (opcional para ejecutar, necesario para aplicar cambios versionados).
 
-## Inicio local
+## Inicio local en Windows / Git Bash
 
-1. Copiar `.env.example` a `.env`.
-2. Cambiar `APP_SECRET_KEY`, `JWT_SECRET_KEY` y la contraseña local de PostgreSQL por valores aleatorios antes de iniciar.
-3. Ejecutar `docker compose up --build`.
-4. Abrir `http://localhost:8080`.
-5. Consultar los correos de verificación y recuperación en `http://localhost:8025` (Mailpit local).
-6. La API se publica en el mismo origen bajo `/api/v1`; PostgreSQL y Redis no se exponen al host.
+1. Desde la raíz del repositorio, crea `.env` copiando `.env.example` y configura secretos locales fuertes.
+2. Genera los secretos independientes para los roles de migración:
 
-La imagen del backend ejecuta `alembic upgrade head` antes de iniciar Gunicorn. El volumen de PostgreSQL conserva el estado entre reinicios. Para borrar completamente la base de datos local de demostración: `docker compose down -v`.
+   ```bash
+   python scripts/setup-migration-env.py
+   ```
 
-## Verificación automatizada
+   El script crea `.env.migrate` y `.env.test.migrate` si no existen y no imprime sus valores.
+3. Construye e inicia la aplicación:
 
-Con Python 3.12+ y Node 22+ instalados:
+   ```bash
+   docker compose up --build -d
+   ```
+4. Abre la aplicación en `http://localhost:8080`.
+5. Para verificar la cuenta, reenviar un enlace vencido o recuperar la contraseña, consulta el correo de demostración en `http://localhost:8025` (Mailpit local). En la pantalla de inicio de sesión puedes usar «Reenviar verificación» con el correo de la cuenta pendiente. Tras otorgar el consentimiento de demostración, un expediente vacío puede usar «Cargar expediente sintético elegible» para poblar datos ficticios de prueba; esta operación es irreversible desde la interfaz y solo funciona en desarrollo/test sobre expedientes vacíos.
 
-```bash
-cd backend
-python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
-pytest -q
-```
+PostgreSQL y Redis no se publican en puertos del host. La API se consume desde el mismo origen bajo `/api/v1`.
+
+### Pruebas automatizadas con PostgreSQL
 
 ```bash
-cd frontend
-npm install
-npm run build
+# Construir las imágenes de pruebas y migración
+docker compose --profile testing build test migrate-test
+
+# Ejecutar las migraciones y las pruebas del perfil testing
+docker compose --profile testing run --rm test
 ```
 
-La prueba completa de integración requiere Docker y PostgreSQL. Las pruebas locales de dominio no sustituyen la prueba de migraciones, RLS, cookies o correo contra los contenedores reales.
-
-Para comprobar el estado de migraciones y los servicios una vez iniciado Compose:
+El servicio `test` depende de `migrate-test`; por tanto, Compose levanta PostgreSQL de pruebas, prepara roles, aplica Alembic y después ejecuta pytest. Para una inspección posterior:
 
 ```bash
-docker compose ps
-docker compose logs --tail=200 backend
-docker compose exec backend alembic current
-docker compose exec backend alembic history
+docker compose --profile testing ps -a
+docker compose --profile testing logs --tail=150 migrate-test
 ```
 
-Para ejecutar pruebas de integración RLS desde un entorno con Python y PostgreSQL disponibles, configurar `TEST_DATABASE_URL` con una conexión del rol restringido `psiquikam_app`, ejecutar primero las migraciones y luego `pytest -q`. Las pruebas comprueban que el rol no es superusuario, que no tiene `BYPASSRLS`, que las políticas están forzadas, que no existe visibilidad sin contexto del titular y que dos titulares no pueden leer ni escribir observaciones entre sí.
+En Git Bash de Windows, para comandos `docker compose run` que incluyan rutas absolutas Unix como `/bin/sh`, antepón `MSYS_NO_PATHCONV=1` para evitar que MSYS convierta la ruta. No es necesario para `docker compose up`.
 
-## Decisiones clínicas
+## Recorrido de demostración
 
-El primer incremento solo registra datos declarados. Las etiquetas de procedencia reflejan lo declarado por el titular y no autentican profesionales, informes o dispositivos ni validan el contenido clínico. No ejecuta modelos de riesgo ni produce alertas clínicas automáticas. SCORE2-PURE, SCORE2-LAC, HEARTS/OMS y tablas OMS regionales permanecen como candidatos documentados, no como funcionalidades activas. Antes de habilitar un modelo deberán aprobarse finalidad, población, variables, coeficientes o tablas autorizadas, calibración aplicable a Colombia, vectores de referencia y revisión clínica.
+1. Crear una cuenta con correo de prueba y contraseña de al menos 12 caracteres.
+2. Abrir Mailpit, confirmar la dirección y regresar a la aplicación para iniciar sesión.
+3. Aceptar el consentimiento únicamente para el expediente de demostración.
+4. Registrar un perfil sintético elegible: país CO, edad de 40 a 69 años, sexo femenino o masculino para referencia, hipertensión primaria, ausencia declarada de diabetes, estado de tabaquismo conocido y sin eventos cardiovasculares previos.
+5. Registrar presión sistólica, colesterol total y HDL con sus unidades y fechas.
+6. Ejecutar la estimación, revisar las limitaciones, consultar el resultado guardado y el historial.
+7. Recargar la página para comprobar que el resultado se recupera desde PostgreSQL; descargar CSV o imprimir/guardar el informe como PDF.
 
-## Privacidad y seguridad
+Los criterios detallados y los casos negativos están en [`docs/GUIA_DEMOSTRACION.md`](docs/GUIA_DEMOSTRACION.md).
 
-El procesamiento real de datos de salud está bloqueado hasta que se aprueben el responsable del tratamiento, aviso y política de privacidad, finalidades, versión de consentimiento, contacto, proveedor y ubicación del alojamiento, contratos de transmisión, retención, derechos de titulares, respuesta a incidentes y evaluación regulatoria. El modo `development` está destinado a datos ficticios.
+## Carga guiada de expediente sintético
 
-No se almacenan tokens de acceso en `localStorage` ni `sessionStorage`. La PWA almacena únicamente el shell público estático; no almacena API, perfiles, observaciones, documentos, cookies ni tokens en caché. No se habilita analítica de datos clínicos ni envío a servicios de IA.
+La acción `POST /api/v1/me/demo-data/seed` está habilitada únicamente cuando `APP_ENV` es `development` o `test` y `ALLOW_SYNTHETIC_HEALTH_DATA=true`. Requiere autenticación y consentimiento de salud activo. Solo acepta expedientes sin perfil, observaciones, antecedentes, condiciones ni cálculos; bloquea ejecuciones posteriores con HTTP 409 y nunca combina ni sobrescribe información existente. Crea un perfil ficticio elegible de 55 años y nueve observaciones en tres fechas, marcadas en el contexto de base de datos y en la procedencia del cálculo como datos sintéticos. No crea un cálculo automáticamente. La ruta devuelve 404 fuera de los entornos permitidos.
 
-## Estructura
+## Estado y límites de liberación
 
-```text
-backend/       API, modelos, dominio, migraciones y pruebas
-frontend/      PWA React/TypeScript y configuración Nginx
- docs/         SRS, decisiones, arquitectura, seguridad y pruebas
-.github/       Integración continua
-scripts/       utilidades locales
-```
+Esta es una versión **0.6.0-dev para demostración técnica con datos sintéticos**. Antes de cualquier despliegue real deben completarse revisión clínica independiente del motor, validación con vectores de referencia, aprobación institucional y regulatoria que corresponda, política/aviso de privacidad aprobado, gestión de derechos de titulares, retención, contratos y ubicación del alojamiento, copias de seguridad y pruebas de recuperación, monitoreo y evaluación de seguridad. Las pruebas de software no reemplazan estas aprobaciones.
 
-## Estado de liberación
+## Despliegue remoto
 
-Versión de esqueleto: `0.1.0-dev`. Línea base documental: SRS `0.5`; informe de validación `1.3`. Validación documental y estructural completada; 25 pruebas aprobadas localmente; 3 pruebas de integración PostgreSQL omitidas por ausencia de `TEST_DATABASE_URL`. La ejecución con PostgreSQL, Docker, Mailpit, build frontend y navegador permanece pendiente de CI/entorno integrado. No apta para uso clínico, producción ni tratamiento de información sanitaria real.
-
-## Publicación en GitHub
-
-La publicación se realiza desde una estación con Git, GitHub CLI (`gh`) y una sesión válida (`gh auth login`). El repositorio remoto se crea privado por defecto y el script se detiene si el nombre ya existe. Coloque `Psiquikam_Risk_git_bundle_v0.5.1.bundle` en la raíz del proyecto y ejecute:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\publish-to-github.ps1
-```
-
-Para publicar expresamente como público, utilice `-Public`. No se sobrescribe un remoto existente. Los repositorios históricos `riesgo_api_php` y `cardiovascular-risk-calculator` no forman parte de este repositorio y permanecen independientes.
+La configuración actual preparada en `render.yaml` y `frontend/vercel.json` corresponde a **preproducción privada con datos sintéticos**, no a producción asistencial. Sigue `docs/deployment/preproduction-render-neon-vercel.md`. La liberación de producción real permanece bloqueada hasta cerrar los gates de `docs/deployment/production-release-gates.md`.

@@ -28,6 +28,11 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Generated hand-off artifacts (keep outside the source repository)
+*.patch
+*.sha256.txt
+*.bundle
+
 # Runtime data
 storage/
 postgres-data/
@@ -37,3 +42,10 @@ mailpit-data/
 
 # Plantilla del entorno de pruebas (sin secretos)
 !/.env.test.example
+!/.env.migrate.example
+!/.env.test.migrate.example
+
+.vercel/
+coverage/
+playwright-report/
+test-results/
