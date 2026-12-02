@@ -2,7 +2,7 @@
 
 **Aplicación web demostrativa para registro y seguimiento personal de información cardiovascular.**
 
-Versión de trabajo: **0.6.0-dev**. La aplicación reúne una PWA en React/TypeScript, una API Flask, PostgreSQL y Redis. Su ejecución local se realiza con Docker Compose.
+Versión de trabajo: **0.7.0-dev**. La aplicación reúne una PWA en React/TypeScript, una API Flask, PostgreSQL y Redis. Su ejecución local se realiza con Docker Compose.
 
 > **Uso exclusivo con datos sintéticos.** Esta versión es demostrativa y experimental. No debe utilizarse para atención clínica, diagnóstico, decisiones terapéuticas ni para registrar información sanitaria real. El aviso de privacidad local y el consentimiento de prueba no autorizan tratamiento real de datos sensibles.
 
@@ -15,9 +15,10 @@ Versión de trabajo: **0.6.0-dev**. La aplicación reúne una PWA en React/TypeS
 - Registro longitudinal de observaciones con fecha, unidad y procedencia atribuida por el titular.
 - Tendencias descriptivas de hasta 12 observaciones por parámetro, sin interpretación clínica automática y sin mezclar unidades distintas.
 - Exportación CSV independiente del historial de observaciones.
-- Registro de condiciones de salud declaradas, estado modificable (activa/resuelta/no especificado) y trazabilidad de cambios.
+- Registro de condiciones de salud declaradas, estado modificable (activa/resuelto/no especificado) y trazabilidad de cambios.
 - Registro de antecedentes cardiovasculares declarados.
 - Motor experimental **SCORE2-PURE-CO v1.0.0** para su población delimitada, con cálculo a 10 años, persistencia de la instantánea de entradas y consulta del historial.
+- **Calculadora abierta sin registro**: ecuaciones PREVENT (AHA 2023) a 10 y 30 años por desenlace, percentiles de riesgo a 30 años y gráficos OMS 2019 (con y sin laboratorio, recalibración por región o país). Cálculo 100% local en el navegador, sin envío de datos, con puerta de mayoría de edad, aviso de tratamiento de datos y aviso médico. Documentada en [`docs/MOTOR_CALCULADORA_ABIERTA.md`](docs/MOTOR_CALCULADORA_ABIERTA.md) y validada numéricamente contra las fuentes publicadas ([`scripts/domain-validation`](scripts/domain-validation/README.md)).
 - Recuperación de la última estimación guardada, consulta de resultados previos y exportación del historial a CSV.
 - Impresión del informe de una estimación; desde el diálogo del navegador se puede seleccionar «Guardar como PDF».
 - Carga guiada de un expediente sintético elegible, disponible solo en desarrollo/test, con nueve observaciones marcadas como sintéticas, sin eventos cardiovasculares y sin sobrescribir expedientes existentes.
