@@ -32,8 +32,6 @@ jobs:
       APP_SECRET_KEY: test-app-secret-key-not-for-production
       JWT_SECRET_KEY: test-jwt-secret-key-not-for-production
       DATABASE_URL: postgresql+psycopg://psiquikam_app:ci-app-role-password@127.0.0.1:5432/psiquikam_risk
-      MIGRATOR_DB_PASSWORD: ci-migrator-role-password-for-actions-2026-unique
-      MIGRATOR_DATABASE_URL: postgresql+psycopg://psiquikam_migrator:ci-migrator-role-password-for-actions-2026-unique@127.0.0.1:5432/psiquikam_risk
       TEST_DATABASE_URL: postgresql+psycopg://psiquikam_app:ci-app-role-password@127.0.0.1:5432/psiquikam_risk
       REDIS_URL: memory://
       ALLOW_SYNTHETIC_HEALTH_DATA: 'true'
