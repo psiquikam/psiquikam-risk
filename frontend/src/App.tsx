@@ -4,6 +4,7 @@ import { api, getAccessToken, refreshSession } from './api';
 import type { ProfilePayload, Observation, HealthCondition, HealthConditionStatus } from './api';
 import Score2PureCalculator from './components/Score2PureCalculator';
 import ObservationTrendChart from './components/ObservationTrendChart';
+import PolicyModal from './components/PolicyModal';
 
 type User = { id: string; email: string; status: string };
 type Notice = { version: string; text: string; sha256: string; approved_for_production: boolean };
@@ -48,7 +49,7 @@ const conditionOptions = [
   ['dyslipidemia', 'Dislipidemia'],
   ['obesity', 'Obesidad'],
   ['coronary_artery_disease', 'Enfermedad coronaria'],
-  ['peripheral_arterial_disease', 'Enfermedad arterial periférica'],
+  ['peripheral_artery_disease', 'Enfermedad arterial periférica'],
   ['other', 'Otra condición'],
 ];
 
@@ -57,7 +58,7 @@ const eventOptions = [
   ['ischemic_stroke', 'Accidente cerebrovascular isquémico'],
   ['hemorrhagic_stroke', 'Accidente cerebrovascular hemorrágico'],
   ['transient_ischemic_attack', 'Ataque isquémico transitorio'],
-  ['peripheral_arterial_disease', 'Enfermedad arterial periférica'],
+  ['peripheral_artery_disease', 'Enfermedad arterial periférica'],
   ['heart_failure', 'Insuficiencia cardíaca'],
   ['cardiac_arrest', 'Paro cardíaco'],
   ['other', 'Otro evento cardiovascular (no especificado)'],
@@ -117,6 +118,8 @@ export default function App() {
   const [eventType, setEventType] = useState('myocardial_infarction');
   const [eventDate, setEventDate] = useState('');
   const [resetPassword, setResetPassword] = useState('');
+  const [resetUrl, setResetUrl] = useState('');
+  const [policyOpen, setPolicyOpen] = useState(false);
 
   const currentUnits = observationOptions[observationCode].unit;
 
@@ -217,7 +220,7 @@ export default function App() {
       if (result.active) await loadHealthData(); else {
         setProfile(blankProfile); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setCareRoute('primary_prevention_tracking');
       }
-      setMessage(accept ? 'Consentimiento de demostración registrado.' : 'Retiro registrado. El acceso al expediente quedó suspendido.');
+      setMessage(accept ? 'Consentimiento registrado. El expediente quedó habilitado en este navegador.' : 'Retiro registrado. El acceso al expediente quedó suspendido.');
     } catch (err) { setError(getError(err)); }
     finally { setBusy(false); }
   }
@@ -350,8 +353,19 @@ export default function App() {
 
   async function handleLogout() {
     setBusy(true);
-    try { await api.logout(); } catch { /* La sesión local se elimina aunque el servidor no responda. */ }
+    try { await api.logout(); } catch { /* La sesión local se elimina aunque la operación falle. */ }
     setUser(null); setConsentActive(false); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setProfile(blankProfile); setBusy(false);
+  }
+
+  async function handleDeleteAccount() {
+    if (!window.confirm('¿Eliminar definitivamente la cuenta y todos los datos guardados en este navegador? Esta acción no se puede deshacer.')) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api.deleteAccount();
+      setUser(null); setConsentActive(false); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setProfile(blankProfile); setResetUrl('');
+      setMessage(result.message);
+    } catch (err) { setError(getError(err)); }
+    finally { setBusy(false); }
   }
 
   function updateObservationCode(code: string) {
@@ -412,7 +426,7 @@ export default function App() {
 
   if (!user) {
     return <main className="auth-shell"><section className="auth-card"><Brand/>
-      <div className="environment-warning"><strong>Entorno de demostración.</strong> Solo deben utilizarse datos sintéticos. No introduzca información sanitaria real.</div>
+      <div className="environment-warning"><strong>Modo local.</strong> La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.</div>
       <h1>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
       <p className="muted">Registro personal y seguimiento de información cardiovascular.</p>
       <form onSubmit={handleAuth} className="stack">
@@ -422,15 +436,19 @@ export default function App() {
         <button disabled={busy}>{mode === 'login' ? 'Ingresar' : 'Crear cuenta'}</button>
       </form>
       <Feedback message={message} error={error}/>
-      <div className="auth-links"><button className="link-button" onClick={() => {setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMessage('');}}>{mode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button>
-        {mode === 'login' && <><button className="link-button" onClick={() => void handleResendVerification()} disabled={busy}>Reenviar verificación</button><button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button></>}</div>
-    </section></main>;
+      {resetUrl && <p className="reset-link"><a href={resetUrl}>Abrir el enlace de restablecimiento generado en este navegador</a></p>}
+      <div className="auth-links"><button className="link-button" onClick={() => {setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMessage(''); setResetUrl('');}}>{mode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button>
+        <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button>
+        {mode === 'login' && <><button className="link-button" onClick={() => void handleResendVerification()} disabled={busy}>Reenviar verificación</button><button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setResetUrl(result.reset_url || ''); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button></>}</div>
+    </section>
+    {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}
+    </main>;
   }
 
   return <main className="app-shell">
     <header className="topbar"><Brand/><div className="user-area"><span>{user.email}</span><button className="secondary small-button" onClick={() => void handleLogout()} disabled={busy}>Cerrar sesión</button></div></header>
-    <div className="environment-banner"><strong>ENTORNO DE DEMOSTRACIÓN</strong> · Utilice exclusivamente datos sintéticos. No se encuentra habilitado para registrar datos sanitarios reales ni para uso clínico.</div>
-    <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento de prueba activo' : 'Consentimiento pendiente'}</div></section>
+    <div className="environment-banner"><strong>EXPEDIENTE LOCAL</strong> · Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor. Contenido informativo: no sustituye la valoración clínica.</div>
+    <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento activo' : 'Consentimiento pendiente'}</div></section>
     {consentActive && <>
       <nav className="workspace-nav" aria-label="Secciones del expediente">
         <a href="#calculator">Evaluación</a><a href="#profile">Perfil</a><a href="#observations">Observaciones</a><a href="#conditions">Condiciones</a><a href="#trends">Tendencias</a><a href="#events">Antecedentes</a>
@@ -443,16 +461,16 @@ export default function App() {
       </section>
     </>}
     <Feedback message={message} error={error}/>
-    {!consentActive ? <section className="panel consent-panel"><h2>Consentimiento para el expediente de demostración</h2>
+    {!consentActive ? <section className="panel consent-panel"><h2>Consentimiento para el expediente personal</h2>
       <p>{notice?.text || 'No se encuentra disponible el texto del aviso.'}</p>
       <div className="notice-meta">Versión: {notice?.version || 'No definida'} · SHA-256: {notice?.sha256?.slice(0, 16) || '—'}… · Aprobado para producción: {notice?.approved_for_production ? 'Sí' : 'No'}</div>
-      <p className="muted small">El consentimiento es opcional. Sin su aceptación no se habilita el registro de datos de salud. La versión local es una constancia técnica de demostración, no un aviso legal aprobado.</p>
-      <button disabled={busy} onClick={() => void handleConsent(true)}>Aceptar para datos sintéticos</button>
+      <p className="muted small">El consentimiento es opcional. Sin su aceptación no se habilita el registro de datos de salud. La aceptación se registra con la versión y el SHA-256 del aviso correspondiente, y puede retirarse en cualquier momento.</p>
+      <button disabled={busy} onClick={() => void handleConsent(true)}>Aceptar el tratamiento local de datos de salud</button>
     </section> : <>
       {!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0 && <section className="panel demo-seed-panel" id="demo-data">
-        <div><p className="eyebrow">CARGA GUIADA · SOLO DESARROLLO</p><h2>Preparar expediente sintético</h2></div>
+        <div><p className="eyebrow">CARGA GUIADA · DATOS SINTÉTICOS</p><h2>Preparar expediente sintético</h2></div>
         <p>Agrega un perfil ficticio de 55 años, hipertensión primaria declarada y nueve observaciones de presión sistólica, colesterol total y HDL en tres fechas. No agrega eventos cardiovasculares ni calcula el riesgo automáticamente.</p>
-        <p className="muted small">Disponible únicamente en desarrollo con datos sintéticos habilitados. Solo funciona si el expediente está vacío; no modifica ni combina información existente.</p>
+        <p className="muted small">Carga un expediente ficticio para explorar la aplicación sin datos personales. Solo funciona si el expediente está vacío; no modifica ni combina información existente.</p>
         <button type="button" className="secondary" disabled={busy} onClick={() => void seedDemoWorkspace()}>Cargar expediente sintético elegible</button>
       </section>}
       <section className="panel route-panel"><div><p className="eyebrow">RUTA INFORMATIVA</p><h2>{careRoute === 'cardiovascular_history_review' ? 'Seguimiento de antecedentes declarados' : 'Registro de prevención primaria'}</h2><p className="muted">{careRoute === 'cardiovascular_history_review' ? 'Se registró al menos un antecedente cardiovascular. Esta ruta impide tratar el perfil como una persona sin antecedentes; no establece un diagnóstico.' : 'No se ha registrado un evento cardiovascular en el expediente. Esta condición no confirma ausencia de enfermedad.'}</p></div><span className="route-icon">{careRoute === 'cardiovascular_history_review' ? '↗' : '＋'}</span></section>
@@ -520,9 +538,11 @@ export default function App() {
         <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente en el servidor.</p>
       </section>
       <ObservationTrendChart observations={observations} />
-      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido.</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
+      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. Los datos permanecen en este navegador hasta que los elimines.</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
+      <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
     </>}
-    <footer>Psiquikam Risk · Versión 0.6.0-dev · SCORE2-PURE Colombia experimental · Datos sintéticos</footer>
+    {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}
+    <footer>Psiquikam Risk · Versión 0.7.0-dev · Modo local: los datos se guardan solo en este navegador · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
   </main>;
 }
 
