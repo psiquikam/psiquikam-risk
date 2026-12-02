@@ -2,6 +2,7 @@ import { useState } from 'react';
 import PreventCalculatorPanel from './PreventCalculatorPanel';
 import WhoCalculatorPanel from './WhoCalculatorPanel';
 import './public-calculator.css';
+import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_TEXT, SCIENTIFIC_SOURCES } from '../legal/content';
 
 type Tab = 'prevent' | 'who' | 'fuentes';
 
@@ -13,17 +14,9 @@ const DATA_NOTICE_TEXT = `Esta calculadora abierta funciona por completo en tu n
 
 No se envía ningún dato a servidores: no hay peticiones de red asociadas al cálculo, no se crean cuentas, no se usan cookies de seguimiento, no se registran analíticas y no se almacena nada en el almacenamiento del navegador ni en bases de datos. Al cerrar o recargar la página, los datos introducidos desaparecen.
 
-El envío de información a servidores solo ocurre, de forma opcional y explícita, en el modo con cuenta y expediente personal, que hoy no está disponible en este despliegue y que cuenta con su propio aviso de tratamiento de datos.
+El envío de información a servidores no existe en ningún modo de esta aplicación: el modo con cuenta y expediente personal también funciona por completo en tu navegador (guarda el expediente solo en este dispositivo) y cuenta con su propio aviso de tratamiento de datos.
 
-Dado que en esta calculadora no hay tratamiento de datos personales por parte de un tercero, no aplica una finalidad de tratamiento ni derechos de titular frente a un responsable. Si en el futuro se activa alguna función que transmita o almacene datos, se publicará aquí un aviso actualizado antes de habilitarla.`;
-
-const MEDICAL_DISCLAIMER = `Psiquikam Risk es una herramienta informativa y educativa basada en modelos matemáticos publicados y validados en la literatura científica. No es un dispositivo médico, no emite diagnósticos, no prescribe tratamientos y no sustituye el criterio de un profesional de la salud.
-
-Las cifras resultantes son probabilidades poblacionales estimadas: indican la proporción esperada de personas con características similares que presentarían el evento en el horizonte indicado. No predicen con certeza lo que ocurrirá en tu caso individual.
-
-Cada modelo tiene limitaciones conocidas: PREVENT fue derivado y validado en cohortes de población de Estados Unidos y puede calibrar de forma distinta en poblaciones latinoamericanas; los gráficos OMS 2019 están recalibrados por región o país con datos hasta 2017; los percentiles comparan con la población de Estados Unidos. Ninguna estimación reemplaza una valoración clínica integral.
-
-Ante síntomas, resultados de laboratorio anormales o dudas sobre tu riesgo cardiovascular, consulta a un médico. Si presentas dolor torácico, dificultad respiratoria súbita o signos de evento cardiovascular, busca atención de urgencias de inmediato.`;
+Dado que en esta calculadora no hay tratamiento de datos personales por parte de un tercero, no aplica una finalidad de tratamiento ni derechos de titular frente a un responsable. Si en el futuro se activa alguna función que transmita o almacene datos fuera del dispositivo, se publicará aquí un aviso actualizado antes de habilitarla.`;
 
 export default function PublicCalculator({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('prevent');
@@ -88,27 +81,20 @@ export default function PublicCalculator({ onClose }: { onClose: () => void }) {
       {tab === 'fuentes' && <div className="calc-section sources-section">
         <h2>Fuentes científicas</h2>
         <ul className="source-list">
-          <li>
-            <strong>Ecuaciones PREVENT (Asociación Americana del Corazón, 2023)</strong>
-            <p>Khan SS, Matsushita K, Sang Y, et al. «Development and Validation of the American Heart Association's PREVENT Equations». <em>Circulation</em>. 2023;148(24):1094-1107. <a href="https://doi.org/10.1161/CIRCULATIONAHA.123.067626" target="_blank" rel="noreferrer">doi:10.1161/CIRCULATIONAHA.123.067626</a> (incluye erratum del 14-10-2026 para los términos de HbA1c).</p>
-            <p>Coeficientes transcritos del paquete R <a href="https://github.com/martingmayer/preventr" target="_blank" rel="noreferrer">preventr</a> (licencia MIT), que los toma de las tablas suplementarias oficiales.</p>
-          </li>
-          <li>
-            <strong>Percentiles de riesgo PREVENT a 30 años</strong>
-            <p>Khan NW, et al. «Age- and Sex-Specific Population-Based Percentiles of 30-Year Cardiovascular Disease Risk with the PREVENT Equations». <em>J Am Coll Cardiol</em>. 2025. <a href="https://doi.org/10.1016/j.jacc.2025.09.1509" target="_blank" rel="noreferrer">doi:10.1016/j.jacc.2025.09.1509</a>.</p>
-            <p>Tablas tomadas del repositorio <a href="https://github.com/nwkhanlab/preventpercentiles" target="_blank" rel="noreferrer">nwkhanlab/preventpercentiles</a>.</p>
-          </li>
-          <li>
-            <strong>Gráficos de riesgo cardiovascular de la OMS (2019)</strong>
-            <p>Kaptoge S, Pennells L, De Bacquer D, et al. «World Health Organization cardiovascular disease risk charts: revised models to estimate risk in 21 global regions». <em>Lancet Glob Health</em>. 2019;7(10):e1332-e1345. <a href="https://doi.org/10.1016/S2214-109X(19)30318-3" target="_blank" rel="noreferrer">doi:10.1016/S2214-109X(19)30318-3</a>.</p>
-            <p>Coeficientes y calibraciones transcritos del paquete R <a href="https://github.com/cran/WHORiskCalculator" target="_blank" rel="noreferrer">WHORiskCalculator</a> (licencia MIT), que reproduce la implementación Stata <em>whocvdrisk</em> de los autores. Año de recalibración: 2017, el último disponible y el usado en los gráficos publicados.</p>
-          </li>
+          {SCIENTIFIC_SOURCES.map((source) => (
+            <li key={source.url}>
+              <strong>{source.title}</strong>
+              <p>{source.citation} <a href={source.url} target="_blank" rel="noreferrer">Ver publicación</a>.</p>
+              <p>{source.note}</p>
+            </li>
+          ))}
         </ul>
         <h2>Validación numérica de esta implementación</h2>
         <p>Antes de publicar esta calculadora, la implementación se validó contra las referencias publicadas:</p>
         <ul className="validation-list">
           <li>PREVENT: reproducción exacta de los casos de prueba oficiales del paquete <em>preventr</em> (modelos base, UACR, HbA1c y completo; horizontes de 10 y 30 años; los cinco desenlaces, ambos sexos) y de 8000 comprobaciones adicionales contra la implementación de referencia.</li>
           <li>OMS 2019: reproducción de los 201 casos de referencia Stata del paquete (todos los años y regiones) y de 614 comprobaciones a 2017; error numérico máximo frente a la referencia: 3 × 10⁻¹³.</li>
+          <li>SCORE2-PURE Colombia (expediente con cuenta): puerto TypeScript validado contra la implementación de referencia en Python del repositorio.</li>
           <li>Percentiles: reproducción del comportamiento de las funciones oficiales de <em>preventpercentiles</em>.</li>
         </ul>
         <h2>Limitaciones</h2>
@@ -118,6 +104,8 @@ export default function PublicCalculator({ onClose }: { onClose: () => void }) {
           <li>Las ecuaciones están destinadas a prevención primaria. Si tienes enfermedad cardiovascular establecida, los resultados no son aplicables.</li>
           <li>La calidad del resultado depende de la calidad de los datos que introduzcas. Valida las unidades antes de calcular.</li>
         </ul>
+        <h2>Política de privacidad</h2>
+        <p className="policy-paragraphs">{PRIVACY_POLICY_TEXT}</p>
         <h2>Créditos</h2>
         <p>Implementación propia sobre datos publicados: <em>preventr</em> (MIT), <em>WHORiskCalculator</em> (MIT) y <em>preventpercentiles</em>. Los autores originales de los modelos no participaron en esta implementación y no respaldan este producto.</p>
       </div>}
