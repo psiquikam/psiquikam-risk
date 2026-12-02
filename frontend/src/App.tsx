@@ -49,7 +49,7 @@ const conditionOptions = [
   ['dyslipidemia', 'Dislipidemia'],
   ['obesity', 'Obesidad'],
   ['coronary_artery_disease', 'Enfermedad coronaria'],
-  ['peripheral_artery_disease', 'Enfermedad arterial periférica'],
+  ['peripheral_arterial_disease', 'Enfermedad arterial periférica'],
   ['other', 'Otra condición'],
 ];
 
@@ -58,7 +58,7 @@ const eventOptions = [
   ['ischemic_stroke', 'Accidente cerebrovascular isquémico'],
   ['hemorrhagic_stroke', 'Accidente cerebrovascular hemorrágico'],
   ['transient_ischemic_attack', 'Ataque isquémico transitorio'],
-  ['peripheral_artery_disease', 'Enfermedad arterial periférica'],
+  ['peripheral_arterial_disease', 'Enfermedad arterial periférica'],
   ['heart_failure', 'Insuficiencia cardíaca'],
   ['cardiac_arrest', 'Paro cardíaco'],
   ['other', 'Otro evento cardiovascular (no especificado)'],
