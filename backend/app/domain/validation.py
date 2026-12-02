@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 
 
@@ -30,6 +31,14 @@ CONDITION_CODES = {
     "hypertension", "diabetes_type_1", "diabetes_type_2", "chronic_kidney_disease",
     "dyslipidemia", "obesity", "coronary_artery_disease", "peripheral_arterial_disease", "other",
 }
+
+
+def calculate_age(date_of_birth: date, today: date | None = None) -> int:
+    """Calculate completed years using the Colombian local calendar by default."""
+    reference_date = today or datetime.now(ZoneInfo("America/Bogota")).date()
+    return reference_date.year - date_of_birth.year - (
+        (reference_date.month, reference_date.day) < (date_of_birth.month, date_of_birth.day)
+    )
 
 
 def normalise_email(value: object) -> str:
@@ -70,17 +79,15 @@ def validate_observation(code: object, value: object, unit: object, observed_at:
 
 
 def calculate_care_route(events: list[str]) -> str:
-    # Esta ruta solo impide aplicar un modelo de primer evento a antecedentes declarados.
-    # No constituye una clasificación diagnóstica ni una valoración clínica.
-    relevant = {"myocardial_infarction", "ischemic_stroke", "hemorrhagic_stroke",
-                "transient_ischemic_attack", "peripheral_arterial_disease", "heart_failure",
-                "cardiac_arrest"}
-    return "cardiovascular_history_review" if any(item in relevant for item in events) else "primary_prevention_tracking"
+    # Cualquier registro en el módulo de antecedentes cardiovasculares, incluido
+    # "other", debe impedir que el expediente se presente como libre de eventos.
+    # La ruta es informativa: no verifica ni confirma clínicamente el antecedente.
+    return "cardiovascular_history_review" if bool(events) else "primary_prevention_tracking"
 
 
 def validate_profile(payload: dict) -> dict:
     allowed = {"date_of_birth", "sex_for_reference_model", "country_code", "smoking_status",
-               "has_hypertension_diagnosis", "has_diabetes_diagnosis", "has_chronic_kidney_disease"}
+               "has_hypertension_diagnosis", "hypertension_type", "has_diabetes_diagnosis", "has_chronic_kidney_disease"}
     unknown = set(payload) - allowed
     if unknown:
         raise ValueError("El perfil contiene campos no permitidos")
@@ -90,8 +97,8 @@ def validate_profile(payload: dict) -> dict:
             dob = date.fromisoformat(result["date_of_birth"])
         except (TypeError, ValueError):
             raise ValueError("La fecha de nacimiento debe tener formato AAAA-MM-DD") from None
-        today = date.today()
-        age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+        today = datetime.now(ZoneInfo("America/Bogota")).date()
+        age = calculate_age(dob, today)
         if dob > today or dob < date(1900, 1, 1) or age < 18:
             raise ValueError("La fecha de nacimiento está fuera del rango permitido para una cuenta de personas adultas")
         result["date_of_birth"] = dob
@@ -109,4 +116,10 @@ def validate_profile(payload: dict) -> dict:
     for field in ("has_hypertension_diagnosis", "has_diabetes_diagnosis", "has_chronic_kidney_disease"):
         if field in result and result[field] not in (None, True, False):
             raise ValueError(f"{field} debe ser verdadero, falso o no informado")
+    hypertension_type = result.get("hypertension_type", "unknown")
+    if not isinstance(hypertension_type, str) or hypertension_type not in {"primary", "secondary", "unknown"}:
+        raise ValueError("El tipo de hipertensión debe ser primary, secondary o unknown")
+    if result.get("has_hypertension_diagnosis") is not True and hypertension_type != "unknown":
+        raise ValueError("El tipo de hipertensión solo se registra cuando existe diagnóstico declarado")
+    result["hypertension_type"] = hypertension_type
     return result

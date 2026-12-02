@@ -3,29 +3,32 @@
 | Control | Valor |
 |---|---|
 | Identificador | PR-CLN-REG-001 |
-| Versión | 1.1 |
-| Fecha | 24 de noviembre de 2026 |
-| Estado | Modelos candidatos; ninguno habilitado |
+| Versión | 1.2 |
+| Fecha | 27 de noviembre de 2026 |
+| Estado | SCORE2-PURE-CO v1.0.0 implementado solo para demostración experimental; no aprobado para uso asistencial |
 
-## 1. Finalidad clínica del Incremento 1
+## 1. Finalidad y estado funcional de la versión 0.3.0-dev
 
-El Incremento 1 almacena información cardiovascular declarada y observaciones longitudinales. No estima riesgo, no diagnostica, no descarta eventos agudos, no prioriza pacientes, no prescribe ni modifica tratamientos. La ruta de revisión de antecedentes impide que una futura ecuación de primer evento se aplique automáticamente a un expediente con eventos cardiovasculares declarados. Esa ruta no es un diagnóstico ni una clasificación de riesgo.
+La aplicación registra información cardiovascular declarada, observaciones longitudinales y una estimación experimental mediante `SCORE2-PURE-CO` (versión de implementación `1.0.0`). El cálculo se limita a la población técnica descrita en `docs/MOTOR_SCORE2_PURE_CO.md`; las entradas y el resultado se persisten con una instantánea versionada y se consultan mediante un historial propio del usuario autenticado.
 
-## 2. Decisiones clínicas cerradas para el Incremento 1
+La habilitación de software no equivale a validación clínica independiente ni a autorización asistencial. Esta versión es exclusivamente demostrativa y debe utilizar datos sintéticos. No diagnostica, no descarta eventos agudos, no prioriza pacientes, no asigna categorías terapéuticas, no prescribe ni modifica tratamientos. La ruta de revisión de antecedentes impide aplicar automáticamente el modelo de primer evento a expedientes con eventos cardiovasculares declarados; no es un diagnóstico ni una clasificación clínica.
 
-1. No existe algoritmo de riesgo cardiovascular activo ni endpoint de cálculo.
-2. La prevención primaria y la revisión de antecedentes se separan por presencia de eventos cardiovasculares declarados; esta distinción es operativa y no adjudica diagnósticos.
-3. Los modelos de primer evento no se aplicarán a personas con antecedentes cardiovasculares establecidos ni fuera de su población de desarrollo/validación.
-4. La diabetes, la enfermedad renal, la hipertensión y otras condiciones declaradas deben evaluarse como criterios de elegibilidad y modificadores de ruta, no como equivalentes de un evento previo.
-5. La prevención secundaria no se reducirá a un porcentaje de riesgo de primer evento. En el Incremento 1 se limitará al registro y seguimiento de antecedentes declarados.
-6. Los registros de observaciones conservan valor, unidad, fecha y origen; no se interpretan, comparan con umbrales ni convierten automáticamente.
-7. No se habilitan alertas clínicas automáticas, triaje, diagnósticos ni recomendaciones farmacológicas.
+## 2. Decisiones clínicas cerradas para la versión 0.3.0-dev
 
-## 3. Registro de modelos candidatos
+1. Existe un endpoint de cálculo experimental `POST /api/v1/me/risk-calculations` y un endpoint de historial `GET /api/v1/me/risk-calculations`. Ambos requieren autenticación y consentimiento activo de datos de salud; el servidor aplica la elegibilidad y persiste el resultado asociado al usuario autenticado.
+2. El único motor de riesgo habilitado en la aplicación demostrativa es `SCORE2-PURE-CO` v1.0.0. Su presencia técnica no lo convierte en un producto clínicamente aprobado.
+3. La prevención primaria y la revisión de antecedentes se separan por presencia de eventos cardiovasculares declarados; esta distinción es operativa y no adjudica diagnósticos.
+4. Los modelos de primer evento no se aplicarán a personas con antecedentes cardiovasculares establecidos ni fuera de su población de desarrollo/validación.
+5. La diabetes, la enfermedad renal, la hipertensión y otras condiciones declaradas deben evaluarse como criterios de elegibilidad y modificadores de ruta, no como equivalentes de un evento previo.
+6. La prevención secundaria no se reducirá a un porcentaje de riesgo de primer evento. En el Incremento 1 se limitará al registro y seguimiento de antecedentes declarados.
+7. Los registros de observaciones conservan valor, unidad, fecha y origen; no se interpretan, comparan con umbrales ni convierten automáticamente.
+8. No se habilitan alertas clínicas automáticas, triaje, diagnósticos ni recomendaciones farmacológicas.
+
+## 3. Registro de modelos y candidatos
 
 | Modelo / fuente | Población y desenlace documentados | Variables y condiciones conocidas | Aplicación posible | Estado |
 |---|---|---|---|---|
-| SCORE2-PURE, recalibrado para Colombia (IETS) | Adultos con hipertensión arterial primaria en Colombia. La GPC indica funcionamiento adecuado entre 40 y 69 años; para >70 años requiere valoración geriátrica y juicio clínico; en <40 años requiere valoración clínica integral. | La GPC informa factores de ajuste diferenciados por sexo (0,75 mujeres; 0,61 hombres). La especificación completa, entradas, coeficientes y tabla/calculadora de referencia deben documentarse desde las fuentes oficiales. | Candidato principal para el subgrupo con hipertensión arterial primaria, conforme a la GPC colombiana. | NO HABILITADO |
+| SCORE2-PURE-CO v1.0.0, recalibrado para Colombia (IETS/PURE-Colombia) | La implementación restringe el cálculo a personas de 40–69 años, con hipertensión primaria declarada, sin diabetes ni ECV previa, país CO, sexo de referencia femenino/masculino y tabaquismo conocido. | El código implementa coeficientes SCORE2, transformación de región de alto riesgo y factores 0,75 (mujeres) y 0,61 (hombres); documenta límites técnicos y conserva snapshot/versionado. El uso de estatinas se registra, pero no altera matemáticamente el resultado. | Disponible en la aplicación para demostración con datos sintéticos; requiere revisión independiente del algoritmo, casos de referencia, validación clínica y aprobación antes de uso asistencial. | IMPLEMENTADO EN DEMO — NO APROBADO PARA USO ASISTENCIAL |
 | NL-IHRS recalibrado para Colombia | Alternativa sin perfil lipídico para el contexto descrito por la GPC IETS. | Requiere identificar versión, factor de recalibración, variables, definición de desenlace y casos de referencia. | Alternativa condicionada cuando no se dispone de perfil lipídico. | NO HABILITADO |
 | HEARTS OMS/OPS | Herramienta de estimación de riesgo en las Américas; la GPC IETS la reconoce como alternativa cuando no se dispone de perfil lipídico. | Se requiere fijar la herramienta/versión exacta, país, variables y reglas de interpretación. | Alternativa por contexto y disponibilidad de datos; no reemplaza la selección individual del modelo. | NO HABILITADO |
 | SCORE2-LAC (2026) | Estimación a 10 años en personas de 40-69 años sin ECV previa ni diabetes. Recalibrado para cuatro regiones de riesgo de América Latina y el Caribe; validación externa en 11 cohortes de siete países, incluida la cohorte Fundación Santa Fe de Bogotá (Colombia). | Recalibración por riesgo regional, sexo y factores de riesgo. La publicación informa C-index agrupado de 0,740 (IC 95% 0,716-0,763). La región de Colombia, coeficientes/tabla, entradas, categorías y documentación suplementaria deben verificarse antes de implementación. | Candidato regional para prevención primaria en personas elegibles; no sustituye automáticamente la recomendación IETS para hipertensión primaria. | NO HABILITADO |

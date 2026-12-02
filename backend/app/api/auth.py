@@ -12,6 +12,7 @@ from ..models import AuthSession, ConsentEvent, EmailActionToken, User
 from ..notices import account_privacy_notice, health_data_notice
 from ..security import (
     create_access_token,
+    csrf_token_matches,
     hash_password,
     hash_secret,
     new_csrf_token,
@@ -19,7 +20,7 @@ from ..security import (
     verify_password,
 )
 from ..services import record_audit, send_action_email
-from .common import api_error, require_auth, require_csrf
+from .common import api_error, get_json_object, require_auth, require_csrf
 
 
 auth_bp = Blueprint("auth", __name__)
@@ -104,7 +105,9 @@ def public_health_data_notice():
 @auth_bp.post("/register")
 @limiter.limit("5 per hour")
 def register():
-    payload = request.get_json(silent=True) or {}
+    payload, body_error = get_json_object()
+    if body_error is not None:
+        return body_error
     if payload.get("account_notice_accepted") is not True:
         return api_error(400, "account_notice_required", "Debe aceptar el aviso de tratamiento de datos para crear una cuenta")
     try:
@@ -145,12 +148,59 @@ def register():
     return jsonify(message="Se enviaron instrucciones de verificación al correo registrado"), 202
 
 
+@auth_bp.post("/resend-verification")
+@limiter.limit("5 per hour")
+def resend_verification():
+    """Resend a fresh verification link without disclosing account existence."""
+    payload, body_error = get_json_object()
+    if body_error is not None:
+        return body_error
+
+    generic_message = "Si la cuenta existe y requiere verificación, se enviarán instrucciones al correo registrado."
+    try:
+        from ..domain.validation import normalise_email
+        email = normalise_email(payload.get("email"))
+    except ValueError:
+        # Keep the response indistinguishable from unknown or already-active accounts.
+        return jsonify(message=generic_message), 202
+
+    db = g.db
+    user = db.scalar(select(User).where(User.email == email).with_for_update())
+    if user is None or user.status != "pending_verification":
+        return jsonify(message=generic_message), 202
+
+    now = datetime.now(timezone.utc)
+    # Invalidate any previous verification link before issuing a new single-use token.
+    db.execute(
+        update(EmailActionToken)
+        .where(
+            EmailActionToken.user_id == user.id,
+            EmailActionToken.purpose == "verify_email",
+            EmailActionToken.consumed_at.is_(None),
+        )
+        .values(consumed_at=now)
+    )
+    raw = _make_action_token(user, "verify_email", 30)
+    record_audit(db, user.id, "account.verification_resent", "user", str(user.id))
+    try:
+        _send_action_link(user, raw, "verify_email")
+    except Exception:
+        current_app.logger.exception("Verification email could not be resent")
+        g.rollback_request = True
+        # Do not disclose whether the address belongs to a pending account.
+        return jsonify(message=generic_message), 202
+
+    return jsonify(message=generic_message), 202
+
+
 @auth_bp.post("/verify-email")
 @limiter.limit("10 per hour")
 def verify_email_link():
-    payload = request.get_json(silent=True) or {}
+    payload, body_error = get_json_object()
+    if body_error is not None:
+        return body_error
     raw = payload.get("token", "")
-    if len(raw) < 32 or len(raw) > 256:
+    if not isinstance(raw, str) or len(raw) < 32 or len(raw) > 256:
         return api_error(400, "invalid_action_token", "El enlace no es válido")
     db = g.db
     action = db.scalar(select(EmailActionToken).where(
@@ -159,7 +209,7 @@ def verify_email_link():
         EmailActionToken.consumed_at.is_(None),
     ).with_for_update())
     now = datetime.now(timezone.utc)
-    if action is None or action.expires_at.replace(tzinfo=timezone.utc) < now:
+    if action is None or action.expires_at.replace(tzinfo=timezone.utc) <= now:
         return api_error(400, "expired_action_token", "El enlace no es válido o ha expirado")
     user = db.get(User, action.user_id)
     if user is None or user.status == "disabled":
@@ -174,7 +224,9 @@ def verify_email_link():
 @auth_bp.post("/login")
 @limiter.limit("10 per minute")
 def login():
-    payload = request.get_json(silent=True) or {}
+    payload, body_error = get_json_object()
+    if body_error is not None:
+        return body_error
     try:
         from ..domain.validation import normalise_email
         email = normalise_email(payload.get("email"))
@@ -182,10 +234,11 @@ def login():
         return api_error(400, "invalid_credentials", "Correo o contraseña no válidos")
     password = payload.get("password", "")
     user = g.db.scalar(select(User).where(User.email == email))
-    if user is None or not verify_password(user.password_hash, password):
+    # Perform an Argon2 verification even for unknown accounts to reduce timing-based
+    # account enumeration. All non-authenticated account states share one response.
+    password_valid = verify_password(user.password_hash if user is not None else None, password)
+    if user is None or not password_valid or user.status != "active":
         return api_error(401, "invalid_credentials", "Correo o contraseña no válidos")
-    if user.status != "active":
-        return api_error(403, "email_verification_required", "Debe verificarse la dirección de correo antes de iniciar sesión")
 
     settings = _settings()
     refresh = new_opaque_token()
@@ -218,8 +271,13 @@ def refresh():
     if session is None or session.revoked_at is not None or session.expires_at.replace(tzinfo=timezone.utc) <= now:
         return api_error(401, "refresh_session_invalid", "La sesión expiró o fue revocada")
     csrf_cookie = request.cookies.get(CSRF_COOKIE, "")
-    if not csrf_cookie or hash_secret(csrf_cookie) != session.csrf_token_hash:
+    csrf_header = request.headers.get("X-CSRF-Token", "")
+    if not csrf_token_matches(csrf_cookie, csrf_header, session.csrf_token_hash):
         return api_error(403, "csrf_validation_failed", "No fue posible validar la solicitud")
+
+    user = db.get(User, session.user_id)
+    if user is None or user.status != "active":
+        return api_error(401, "refresh_session_invalid", "La sesión expiró o fue revocada")
 
     settings = _settings()
     new_refresh = new_opaque_token()
@@ -245,14 +303,31 @@ def logout():
 @auth_bp.post("/request-password-reset")
 @limiter.limit("5 per hour")
 def request_password_reset():
-    payload = request.get_json(silent=True) or {}
+    payload, body_error = get_json_object()
+    if body_error is not None:
+        return body_error
     try:
         from ..domain.validation import normalise_email
         email = normalise_email(payload.get("email"))
     except ValueError:
         return jsonify(message="Si existe una cuenta habilitada, se enviarán instrucciones"), 202
-    user = g.db.scalar(select(User).where(User.email == email, User.status == "active"))
+    # Serialize reset requests per account so only the newest link can remain active.
+    user = g.db.scalar(
+        select(User)
+        .where(User.email == email, User.status == "active")
+        .with_for_update()
+    )
     if user is not None:
+        now = datetime.now(timezone.utc)
+        g.db.execute(
+            update(EmailActionToken)
+            .where(
+                EmailActionToken.user_id == user.id,
+                EmailActionToken.purpose == "password_reset",
+                EmailActionToken.consumed_at.is_(None),
+            )
+            .values(consumed_at=now)
+        )
         raw = _make_action_token(user, "password_reset", 20)
         try:
             _send_action_link(user, raw, "password_reset")
@@ -265,7 +340,9 @@ def request_password_reset():
 @auth_bp.post("/reset-password")
 @limiter.limit("5 per hour")
 def reset_password():
-    payload = request.get_json(silent=True) or {}
+    payload, body_error = get_json_object()
+    if body_error is not None:
+        return body_error
     raw = payload.get("token", "")
     try:
         new_hash = hash_password(payload.get("new_password", ""))
@@ -274,18 +351,36 @@ def reset_password():
     if not isinstance(raw, str) or len(raw) < 32 or len(raw) > 256:
         return api_error(400, "invalid_action_token", "El enlace no es válido o ha expirado")
     db = g.db
-    action = db.scalar(select(EmailActionToken).where(
+    # Lock the account before locking/consuming tokens to serialize concurrent resets
+    # without deadlocks between two different reset-token rows for the same user.
+    candidate = db.scalar(select(EmailActionToken).where(
         EmailActionToken.token_hash == hash_secret(raw),
         EmailActionToken.purpose == "password_reset",
         EmailActionToken.consumed_at.is_(None),
-    ).with_for_update())
-    now = datetime.now(timezone.utc)
-    if action is None or action.expires_at.replace(tzinfo=timezone.utc) < now:
+    ))
+    if candidate is None:
         return api_error(400, "invalid_action_token", "El enlace no es válido o ha expirado")
-    user = db.get(User, action.user_id)
+    user = db.scalar(select(User).where(User.id == candidate.user_id).with_for_update())
     if user is None or user.status != "active":
         return api_error(400, "invalid_action_token", "El enlace no es válido o ha expirado")
+    action = db.scalar(select(EmailActionToken).where(
+        EmailActionToken.id == candidate.id,
+        EmailActionToken.consumed_at.is_(None),
+    ).with_for_update())
+    now = datetime.now(timezone.utc)
+    if action is None or action.expires_at.replace(tzinfo=timezone.utc) <= now:
+        return api_error(400, "invalid_action_token", "El enlace no es válido o ha expirado")
     action.consumed_at = now
+    db.execute(
+        update(EmailActionToken)
+        .where(
+            EmailActionToken.user_id == user.id,
+            EmailActionToken.purpose == "password_reset",
+            EmailActionToken.consumed_at.is_(None),
+            EmailActionToken.id != action.id,
+        )
+        .values(consumed_at=now)
+    )
     user.password_hash = new_hash
     db.execute(update(AuthSession).where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None)).values(revoked_at=now))
     record_audit(db, user.id, "auth.password_reset", "user", str(user.id))

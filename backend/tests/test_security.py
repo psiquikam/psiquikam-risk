@@ -22,6 +22,8 @@ def test_argon2_password_hash_and_verify():
     assert encoded.startswith("$argon2id$")
     assert verify_password(encoded, password)
     assert not verify_password(encoded, "different-password")
+    assert not verify_password(None, password)
+    assert not verify_password("not-an-argon2-hash", password)
 
 
 def test_password_policy_rejects_short_and_overlong_passwords():

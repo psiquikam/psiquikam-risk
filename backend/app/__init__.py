@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hmac
+
 from .config import Settings
 
 
@@ -29,6 +31,16 @@ def create_app(settings_override: Settings | None = None):
     app.extensions["db_engine"] = engine
     app.extensions["db_session_factory"] = session_factory
     limiter.init_app(app)
+
+    @app.before_request
+    def enforce_api_gateway_secret():
+        # When deployed behind the private Vercel API function, the public
+        # Render origin must not accept direct API calls that bypass the
+        # protected frontend deployment. Local development leaves this unset.
+        if request.path.startswith("/api/") and settings.proxy_shared_secret:
+            supplied = request.headers.get("X-Psiquikam-Proxy-Key", "")
+            if not hmac.compare_digest(supplied, settings.proxy_shared_secret):
+                return jsonify(error={"code": "not_found", "message": "El recurso solicitado no existe"}), 404
 
     @app.before_request
     def open_db_session():

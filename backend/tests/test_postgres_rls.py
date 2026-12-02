@@ -34,10 +34,10 @@ def test_application_role_is_not_privileged_and_rls_is_forced():
                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND relname IN (
                     'consent_events','user_profiles','health_conditions',
-                    'cardiovascular_events','observations','audit_events'
+                    'cardiovascular_events','observations','audit_events','risk_calculations'
                 )
             """)).all()
-            assert len(protected) == 6
+            assert len(protected) == 7
             assert all(row.relrowsecurity and row.relforcerowsecurity for row in protected)
     finally:
         engine.dispose()

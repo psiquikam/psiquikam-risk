@@ -3,21 +3,21 @@
 | Control | Valor |
 |---|---|
 | Identificador | PR-DEC-CLN-001 |
-| Versión | 0.2 |
-| Fecha | 24 de noviembre de 2026 |
-| Estado | Aprobado para el alcance técnico del Incremento 1; modelos de predicción pendientes de validación |
+| Versión | 0.3 |
+| Fecha | 27 de noviembre de 2026 |
+| Estado | Aprobado para demostración técnica con datos sintéticos; motor predictivo experimental, no aprobado para uso asistencial |
 
 ## 1. Finalidad prevista del Incremento 1
 
-El primer incremento es un sistema de registro y seguimiento longitudinal de información cardiovascular autodeclarada. No es un sistema de diagnóstico, pronóstico, prescripción, triaje ni selección automatizada de tratamiento.
+La versión 0.3.0-dev registra información cardiovascular autodeclarada y observaciones longitudinales, y ofrece una estimación experimental mediante SCORE2-PURE-CO v1.0.0 para una población delimitada. Es una aplicación de demostración con datos sintéticos; no está autorizada para uso asistencial.
 
-La aplicación almacena datos que el titular ingresa y los presenta en forma de expediente. La persistencia de un antecedente o una observación no confirma su validez clínica. La ruta de seguimiento que se muestra en la interfaz es una regla de seguridad de software destinada a no tratar como libre de antecedentes a una persona que declara un evento cardiovascular; no constituye un diagnóstico ni una clasificación clínica.
+La aplicación almacena datos que el titular ingresa y los presenta en forma de expediente. La persistencia de un antecedente o una observación no confirma su validez clínica. La ruta de seguimiento es una regla de seguridad de software para no tratar como libre de antecedentes a una persona que declara un evento cardiovascular; no constituye un diagnóstico ni una clasificación clínica.
 
 ## 2. Funciones clínicas deshabilitadas
 
 | Función | Estado | Condición para futura habilitación |
 |---|---|---|
-| Cálculo de riesgo cardiovascular a 10 años | DESHABILITADO | Aprobación de modelo, finalidad, población, calibración, coeficientes/tablas autorizados, implementación y vectores de referencia. |
+| Estimación de riesgo cardiovascular a 10 años mediante SCORE2-PURE-CO v1.0.0 | EXPERIMENTAL EN DEMO — NO APROBADO PARA USO ASISTENCIAL | Revisión independiente de fórmula/código, población, calibración, licencia, vectores de referencia y tolerancias; evaluación clínica local y aprobación institucional/regulatoria aplicable. |
 | Riesgo de recurrencia secundaria | DESHABILITADO | Modelo específico de recurrencia validado para evento y población, revisado por profesional competente. |
 | Alertas clínicas basadas en presión arterial, lípidos o síntomas | DESHABILITADO | Regla clínica, umbrales, urgencia, exclusiones, fuentes y pruebas firmados por revisor clínico. |
 | Triaje de infarto, ACV, AIT o paro cardíaco | EXCLUIDO | No se contempla triaje automatizado en el producto. |
@@ -26,7 +26,7 @@ La aplicación almacena datos que el titular ingresa y los presenta en forma de 
 | Interpretación automática de laboratorio | DESHABILITADO | Requiere reglas validadas, referencias por método/unidad/contexto y revisión clínica. |
 | Asistente de IA con datos individuales | DESHABILITADO | Requiere evaluación de seguridad, privacidad, fuentes, controles de salida y propósito autorizado. |
 
-No existe módulo de cálculo oculto, endpoint de score, tabla de riesgo operativa ni regla de alertas clínicas activada en esta versión.
+Existe un módulo visible de cálculo y los endpoints autenticados `POST /api/v1/me/risk-calculations` y `GET /api/v1/me/risk-calculations`. Su activación es exclusivamente demostrativa y con datos sintéticos. No existen alertas clínicas, diagnóstico, triaje ni recomendaciones terapéuticas automáticas.
 
 ## 3. Separación de prevención primaria y revisión de antecedentes
 
@@ -37,7 +37,7 @@ No existe módulo de cálculo oculto, endpoint de score, tabla de riesgo operati
 - La insuficiencia cardíaca se conserva como evento/condición diferenciada; no se transforma automáticamente en ASCVD.
 - La clasificación secundaria y la selección de un modelo de recurrencia deberán resolverse en un futuro diseño clínico separado.
 
-## 4. Modelos y herramientas candidatos - no activos
+## 4. Otros modelos y herramientas candidatos - no implementados
 
 ### 4.1 SCORE2-PURE, recalibrado para Colombia
 
@@ -45,7 +45,7 @@ La guía del IETS sobre hipertensión arterial primaria recomienda SCORE2 recali
 
 Cuando no se dispone de perfil lipídico, la guía permite como alternativas el Puntaje de Riesgo INTERHEART sin Laboratorio (NL-IHRS) con factor de recalibración para Colombia o la calculadora HEARTS de la OMS/OPS. La recomendación 41 indica no utilizar Framingham ni PROCAM como herramientas de primera línea en Colombia.
 
-**Decisión:** SCORE2-PURE es el candidato principal para el escenario específico de adultos colombianos con hipertensión arterial primaria; no se programa hasta obtener la especificación matemática completa y confirmar la forma de uso autorizada. NL-IHRS recalibrado y HEARTS permanecen como alternativas que requieren ficha de elegibilidad, datos y validación propia.
+**Decisión:** se incorporó una implementación experimental `SCORE2-PURE-CO` v1.0.0 en la aplicación de demostración, limitada a adultos de 40–69 años con hipertensión arterial primaria declarada y los demás criterios de elegibilidad documentados en `docs/MOTOR_SCORE2_PURE_CO.md`. Esta incorporación técnica no acredita por sí misma la exactitud clínica de la implementación ni autoriza uso asistencial. Se requiere revisión independiente de coeficientes, transformaciones, factores de recalibración, material fuente, vectores de referencia y validación clínica antes de cualquier uso real. NL-IHRS recalibrado y HEARTS permanecen como alternativas que requieren ficha de elegibilidad, datos y validación propia.
 
 ### 4.2 SCORE2-LAC (2026)
 

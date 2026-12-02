@@ -1,0 +1,85 @@
+# Psiquikam Risk 0.6.0-dev - PREPRODUCCIÓN PRIVADA (datos sintéticos).
+# No cambiar APP_ENV a production ni activar gates sin aprobación documentada.
+services:
+  - type: web
+    name: psiquikam-risk-api-preprod
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Render Free: USD 0/month. This service is for synthetic-data preproduction only.
+    plan: free
+    region: ohio
+    branch: feat/user-data-isolation
+    autoDeployTrigger: "off"
+    healthCheckPath: /health/ready
+    # Free web services do not support preDeployCommand. Migrations run in entrypoint.sh.
+    envVars:
+      - key: APP_ENV
+        value: development
+      - key: APP_NAME
+        value: Psiquikam Risk - Entorno privado de preproduccion
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATOR_DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: MAIL_HOST
+        sync: false
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_USE_TLS
+        value: "true"
+      - key: MAIL_FROM
+        sync: false
+      - key: ACCESS_TOKEN_MINUTES
+        value: "10"
+      - key: REFRESH_TOKEN_DAYS
+        value: "14"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: Lax
+      - key: ACCOUNT_PRIVACY_NOTICE_VERSION
+        value: PREPROD-ACCOUNT-0.6.0
+      - key: HEALTH_DATA_CONSENT_VERSION
+        value: PREPROD-SYNTHETIC-0.6.0
+      - key: PRIVACY_NOTICE_APPROVED
+        value: "false"
+      - key: ALLOW_SYNTHETIC_HEALTH_DATA
+        value: "true"
+      - key: DATA_CONTROLLER_NAME
+        value: Entorno privado de demostracion; responsable institucional pendiente de aprobacion
+      - key: PRIVACY_CONTACT
+        value: pendiente-de-aprobacion
+      - key: PRODUCTION_RELEASE_APPROVED
+        value: "false"
+      - key: RIGHTS_WORKFLOW_IMPLEMENTED
+        value: "false"
+      - key: RETENTION_POLICY_APPROVED
+        value: "false"
+      - key: PROCESSORS_AND_LOCATION_APPROVED
+        value: "false"
+      - key: INCIDENT_RESPONSE_APPROVED
+        value: "false"
+      - key: REGULATORY_REVIEW_APPROVED
+        value: "false"
+      - key: SECURITY_ASSESSMENT_APPROVED
+        value: "false"
+      - key: BACKUP_RECOVERY_TESTED
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO

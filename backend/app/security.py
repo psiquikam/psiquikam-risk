@@ -11,6 +11,12 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 _password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
+# A fixed Argon2id hash of a discarded random value keeps unknown-account login
+# attempts close to the password-verification cost of existing accounts.
+_DUMMY_PASSWORD_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=2$IMZclJfVvMr/HZlsaL+CQA$"
+    "JLN4cBRTQsSjTNy0SF6XpD2shUj7yU9pdws6WUKLrvM"
+)
 
 
 def hash_password(password: str) -> str:
@@ -19,9 +25,12 @@ def hash_password(password: str) -> str:
     return _password_hasher.hash(password)
 
 
-def verify_password(password_hash: str, password: str) -> bool:
+def verify_password(password_hash: str | None, password: str) -> bool:
+    stored_hash_available = isinstance(password_hash, str) and bool(password_hash)
+    encoded = password_hash if stored_hash_available else _DUMMY_PASSWORD_HASH
     try:
-        return _password_hasher.verify(password_hash, password)
+        verified = _password_hasher.verify(encoded, password)
+        return bool(stored_hash_available and verified)
     except (VerifyMismatchError, VerificationError, InvalidHashError, TypeError):
         return False
 

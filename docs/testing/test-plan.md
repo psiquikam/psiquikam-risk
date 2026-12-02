@@ -3,15 +3,15 @@
 | Control | Valor |
 |---|---|
 | Identificador | PR-TP-001 |
-| Versión | 1.1 |
-| Fecha | 24 de noviembre de 2026 |
+| Versión | 1.2 |
+| Fecha | 30 de noviembre de 2026 |
 | Línea base | SRS PR-SRS-001, versión 0.5 |
-| Alcance | Incremento 1: cuenta, autenticación, autorización de datos, expediente declarado y observaciones |
+| Alcance | Incrementos 1–6: autenticación, privacidad, expediente, condiciones, observaciones, motor experimental, resultados, historial y exportación |
 | Entornos previstos | Unitario, integración PostgreSQL, Docker Compose y navegador |
 
 ## 1. Objetivo
 
-Definir los controles de verificación del Incremento 1 y registrar el estado real de ejecución. Se verifican la autenticación, las autorizaciones de tratamiento de datos, el aislamiento entre titulares, el perfil, los antecedentes declarados, las observaciones longitudinales, la PWA y el despliegue. No se prueban algoritmos clínicos porque no existe un modelo de riesgo habilitado.
+Definir los controles de verificación de la versión 0.6.0-dev y registrar el estado real de ejecución. Se cubren autenticación, consentimiento, aislamiento entre titulares, perfil y condiciones declaradas, observaciones longitudinales, tendencias descriptivas, cálculo experimental SCORE2-PURE-CO, selección de observaciones propias, trazabilidad de mediciones, historial, exportación, PWA y despliegue. Las pruebas de software no constituyen validación clínica del motor.
 
 ## 2. Estrategia de pruebas
 
@@ -22,8 +22,8 @@ Definir los controles de verificación del Incremento 1 y registrar el estado re
 | Contrato de privacidad | pytest | Separación de avisos, versión, finalidad y bloqueo de producción | Ejecutado |
 | Modelos | SQLAlchemy/pytest | Restricciones y estructura portable de modelos | Ejecutado con SQLite para controles compatibles |
 | Integración PostgreSQL | pytest + PostgreSQL 18 | Migraciones, rol restringido, políticas RLS, aislamiento por titular y rechazo de escrituras cruzadas | Implementado en CI; no ejecutado localmente |
-| API extremo a extremo | Cliente HTTP de pruebas | Registro, correo, verificación, login, refresh, CSRF, logout, consentimiento y expediente | Pendiente de ejecución en contenedores |
-| Frontend | TypeScript + Vite | Tipado, compilación y empaquetado | Configurado en CI; build no ejecutado localmente |
+| API extremo a extremo | Cliente HTTP de pruebas | Registro, correo, verificación/reenvío, login, refresh, CSRF, logout, consentimiento, condiciones, observaciones, cálculo, historial y aislamiento | Ejecutar en Docker PostgreSQL |
+| Frontend | TypeScript + Vite | Tipado, compilación, registro de condiciones, gráfica SVG, CSV e informe | Build y aceptación en navegador pendientes en el entorno local |
 | PWA | Navegador | Manifest, instalación, service worker y exclusión de datos/API de caché | Pendiente de navegador |
 | Infraestructura | Docker Compose | Inicio, healthchecks, migraciones, persistencia y red interna | Pendiente de ejecución local |
 | Seguridad | Revisión de código y pruebas dinámicas | CSRF, IDOR, limitación de intentos, cabeceras, secretos y logs | Revisión estática; DAST pendiente |
@@ -68,11 +68,21 @@ Se emplean exclusivamente identidades ficticias y direcciones reservadas `exampl
 | DB-002 | FR-AUD-002 | Titular A consulta identificador de observación de titular B | No se obtiene el contenido de B | PostgreSQL/API |
 | DB-003 | FR-AUD-002 | Ejecutar SELECT sin `app.user_id` como rol de aplicación | RLS no devuelve registros protegidos | PostgreSQL |
 | DB-004 | FR-AUD-001 | Crear observación y revisar auditoría | Auditoría no contiene valor, unidad ni texto de observación | PostgreSQL |
+| COND-001 | FR-CON-006 | Titular A actualiza estado de condición propia | Estado actualizado y evento de auditoría con estado previo/nuevo | API/PostgreSQL |
+| COND-002 | FR-AUD-002 | Titular B intenta modificar UUID de condición de A | HTTP 404; condición de A permanece intacta | API/PostgreSQL |
+| CLN-002 | NFR-CLN-002 | Perfil declara ERC solo mediante condición de salud | Instantánea del cálculo conserva ERC declarada y la interfaz presenta precaución; no altera el porcentaje | API/navegador |
+| CALC-001 | FR-CAL-001 | Expediente elegible ejecuta SCORE2-PURE-CO | Respuesta incluye resultado, código/versión y snapshot de entradas | API |
+| CALC-002 | FR-CAL-002 | Expediente con condición excluyente intenta calcular | Solicitud rechazada con código de elegibilidad; no se persiste cálculo | API |
+| CALC-003 | FR-CAL-003 | Consultar historial como titular A y titular B | Cada titular obtiene únicamente sus estimaciones | PostgreSQL/API |
+| OBS-007 | FR-OBS-007 | Registrar varias observaciones con unidades diferentes | La gráfica no mezcla unidades en una misma serie | Navegador |
+| OBS-008 | NFR-CLN-003 | Inspeccionar tendencia longitudinal | Presentación descriptiva sin etiquetas de mejoría/empeoramiento ni recomendación | Navegador |
+| OBS-009 | FR-OBS-008 | Exportar observaciones | CSV contiene solo observaciones autorizadas del titular | Navegador/API |
+| REP-001 | FR-REP-001 | Generar informe de una estimación histórica | PDF usa snapshot persistido, identifica algoritmo/versión y advierte límites | Navegador |
 | PWA-001 | FR-PWA-001 | Instalar PWA | Manifest e iconos válidos | Navegador |
 | PWA-002 | FR-PWA-002 | Navegar sin conexión | Shell público disponible; expediente y API no se cachean | Navegador |
 | REL-001 | NFR-REL-001 | Consultar liveness/readiness | Liveness 200; readiness 200 solo con DB disponible | Docker |
 | REL-002 | NFR-REL-002 | Iniciar backend con esquema vacío | Alembic migra antes de iniciar Gunicorn | Docker/PostgreSQL |
-| CLN-001 | NFR-CLN-001 | Inspeccionar rutas y módulos | No existen cálculos, alertas clínicas, triaje ni prescripción | Código/CI |
+| CLN-001 | NFR-CLN-001 | Inspeccionar rutas y módulos | Solo se expone SCORE2-PURE-CO experimental; no existen diagnósticos, alertas clínicas, triaje ni prescripción | Código/CI |
 
 ## 5. Criterios de entrada
 
@@ -98,25 +108,52 @@ Se emplean exclusivamente identidades ficticias y direcciones reservadas `exampl
 
 | Actividad | Estado | Resultado |
 |---|---|---|
-| `python -m compileall -q backend/app backend/migrations backend/tests scripts` | EJECUTADO | Sin errores de sintaxis Python. |
-| `python -m pytest -q` en `backend/` | EJECUTADO | 25 aprobadas; 3 omitidas por ausencia de `TEST_DATABASE_URL`. |
-| `python scripts/validate_artifacts.py` | EJECUTADO | Referencias locales OpenAPI, rutas requeridas, servicios Compose, rol PostgreSQL, RLS forzado, exclusión API en PWA e higiene de secretos validados. |
-| `sh -n database/init-app-role.sh backend/entrypoint.sh` | EJECUTADO | Sintaxis POSIX shell válida. |
-| Integración PostgreSQL/RLS | NO EJECUTADO LOCALMENTE | Docker Engine, `psql` y PostgreSQL no disponibles. Pruebas incluidas en CI. |
-| Migraciones Alembic sobre PostgreSQL | NO EJECUTADO LOCALMENTE | Requiere instancia PostgreSQL. |
-| API HTTP con correo Mailpit | NO EJECUTADO | Requiere dependencias Flask y servicios en contenedores. |
-| Build TypeScript/Vite | NO EJECUTADO LOCALMENTE | Dependencias NPM no instaladas; la resolución desde el registro no estuvo disponible en el entorno. Build definido en CI. |
-| Navegador y PWA | NO EJECUTADO | Requiere navegador y servidor desplegado. |
-| Docker Compose end-to-end | NO EJECUTADO LOCALMENTE | Docker Engine no disponible. Validación estructural YAML ejecutada. |
+| Línea base 0.3.3-dev en Docker (ejecución informada por el titular del proyecto) | EJECUTADO | 79 pruebas aprobadas; imágenes backend/frontend/migrador construidas y servicios principales saludables. |
+| Sintaxis Python de la fuente 0.4.0-dev | EJECUTADO EN ENTORNO DE TRABAJO | `compileall` sin errores. |
+| Pruebas puras de dominio/algoritmo | EJECUTADO EN ENTORNO DE TRABAJO | 26 pruebas aprobadas. No sustituyen las pruebas API/RLS. |
+| Sintaxis y tipado estático TypeScript del conjunto modificado | EJECUTADO EN ENTORNO DE TRABAJO | Transpilación y comprobación de tipos con declaraciones React auxiliares sin errores; build Vite completo pendiente. |
+| Service worker | EJECUTADO EN ENTORNO DE TRABAJO | `node --check` sin errores. |
+| Contrato OpenAPI | PENDIENTE DE VALIDACIÓN LOCAL | Actualizado a 0.4.0-dev; validar parseo y consistencia en CI/local. |
+| Integración PostgreSQL/RLS y actualización de condiciones | PENDIENTE EN DOCKER DEL PROYECTO | Ejecutar la nueva prueba de autorización de PATCH y el conjunto completo. |
+| Snapshot de cálculo con ERC registrada como condición | PENDIENTE EN DOCKER DEL PROYECTO | Ejecutar la nueva prueba API. |
+| Build TypeScript/Vite del contenedor | PENDIENTE EN DOCKER DEL PROYECTO | El entorno de trabajo no dispone de paquetes npm completos ni Docker Engine. |
+| Aceptación visual de tendencias, condiciones y CSV | PENDIENTE EN NAVEGADOR | Seguir `docs/GUIA_DEMOSTRACION.md`. |
+| Aceptación del informe PDF y del flujo de dos cuentas | PENDIENTE EN NAVEGADOR | Usar exclusivamente identidades y datos sintéticos. |
 
-El resultado local de 25 pruebas aprobadas y 2 omitidas no representa una aceptación integral del incremento. Las pruebas de integración PostgreSQL/RLS, correo, API HTTP, navegador, Docker y build frontend deben completarse mediante CI y un entorno de despliegue verificable.
+La línea base confirmada por el usuario para 0.4.0-dev es de 81 pruebas aprobadas en Docker. Este incremento agrega tres escenarios de integración para procedencia de mediciones; el resultado esperado es que todos los casos de la suite pasen, pero el total y la compilación final deben confirmarse ejecutando los comandos de aceptación sobre 0.5.0-dev.
 
-## 8. Automatización continua
+## 8. Criterios de aceptación funcional de 0.5.0-dev
 
-El workflow `.github/workflows/ci.yml` define:
+- Crear y actualizar una condición declarada sin modificar recursos de otros titulares.
+- Incluir las condiciones declaradas pertinentes en la ruta informativa y en la instantánea de estimaciones, sin inferir diagnósticos ni alterar el cálculo por variables que el modelo no incorpora.
+- Registrar y consultar observaciones cronológicas con valor y unidad originales.
+- Representar tendencias sin combinar unidades y sin interpretar clínicamente el sentido del cambio.
+- Exportar observaciones en CSV.
+- Calcular y recuperar el historial SCORE2-PURE-CO únicamente cuando el expediente supera las reglas de elegibilidad de servidor.
+- Mantener las puertas de uso productivo cerradas hasta completar validación clínica, privacidad, seguridad, recuperación y aprobaciones aplicables.
 
-1. PostgreSQL 18, creación del rol restringido, migración Alembic y pruebas unitarias/RLS.
-2. Instalación de dependencias Node, comprobación TypeScript y build Vite.
-3. Validación `docker compose config`, validación OpenAPI y sintaxis de scripts shell.
 
-El resultado de CI debe registrarse como evidencia independiente. La existencia del workflow no se interpreta como ejecución aprobada.
+## 9. Nuevos controles de aceptación 0.5.0-dev
+
+| ID | Escenario | Resultado esperado | Nivel |
+|---|---|---|---|
+| RISK-SOURCE-001 | Calcular con las tres variables introducidas manualmente | La instantánea identifica cada variable con `source_type=manual`, valor y unidad | API |
+| RISK-SOURCE-002 | Seleccionar observaciones propias de PAS, colesterol total y HDL | El servidor toma valor, unidad y fecha desde PostgreSQL, los usa en el cálculo y los conserva en `measurement_sources` | API/PostgreSQL |
+| RISK-SOURCE-003 | Enviar el ID de una observación de otro titular | HTTP 400 genérico `invalid_score2_observation_source`; no se revela ni se utiliza el registro ajeno | API/RLS |
+| RISK-SOURCE-004 | Seleccionar observación archivada, de parámetro incompatible o unidad no admitida | HTTP 400 controlado; no se crea cálculo | API |
+| RISK-REPORT-005 | Consultar cálculo histórico y generar PDF/CSV | Los dos formatos reflejan la procedencia que quedó congelada en la instantánea | Navegador |
+
+La procedencia indica el origen técnico/autodeclarado del dato. No certifica su autenticidad, vigencia clínica ni validación independiente.
+
+
+## Incremento 0.6.0-dev — carga de demostración
+
+- Verificar que la ruta de carga requiere sesión autenticada y consentimiento de salud activo.
+- Verificar que solo responde en `development`/`test` con `ALLOW_SYNTHETIC_HEALTH_DATA=true`.
+- Verificar que expone nueve observaciones con `synthetic_demo=true`, un perfil ficticio elegible y una condición declarada.
+- Verificar que la acción no crea un cálculo automáticamente.
+- Verificar que el segundo intento responde 409 sin insertar duplicados ni modificar registros.
+- Verificar que la etiqueta sintética persiste en la instantánea de mediciones utilizadas.
+
+
+La línea base confirmada para 0.5.0-dev es de 84 pruebas aprobadas en Docker. La versión 0.6.0-dev agrega tres pruebas de carga guiada de expediente sintético y dos controles de entorno/consentimiento; el total esperado es 88 pruebas, sujeto a ejecución de la batería completa en Docker.
