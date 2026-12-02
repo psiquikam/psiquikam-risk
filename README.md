@@ -1,28 +1,29 @@
 # Psiquikam Risk
 
-**Aplicación web demostrativa para registro y seguimiento personal de información cardiovascular.**
+**Aplicación web para registro y seguimiento personal de información cardiovascular, con funcionamiento completamente local en el navegador.**
 
-Versión de trabajo: **0.7.0-dev**. La aplicación reúne una PWA en React/TypeScript, una API Flask, PostgreSQL y Redis. Su ejecución local se realiza con Docker Compose.
+Versión de trabajo: **0.7.0-dev**. La aplicación publicada funciona sin servidor: cuentas, expediente y cálculos se procesan y persisten en el propio navegador (IndexedDB + Web Crypto), sin envío de datos. El repositorio incluye además una API Flask con PostgreSQL para autohospedaje con Docker Compose.
 
-> **Uso exclusivo con datos sintéticos.** Esta versión es demostrativa y experimental. No debe utilizarse para atención clínica, diagnóstico, decisiones terapéuticas ni para registrar información sanitaria real. El aviso de privacidad local y el consentimiento de prueba no autorizan tratamiento real de datos sensibles.
+> **Uso informativo y educativo.** No es un dispositivo médico, no diagnostica, no prescribe tratamientos ni sustituye la valoración de un profesional de la salud. Los avisos de tratamiento de datos describen el funcionamiento exclusivamente local de la aplicación.
 
 ## Qué funciona en esta versión
 
-- Registro de cuenta, verificación de correo, reenvío de enlaces vencidos, inicio/cierre de sesión y recuperación de contraseña.
-- Sesión renovable con cookie `HttpOnly`, token de acceso de corta duración y protección CSRF.
-- Consentimiento técnico de demostración para habilitar el expediente de datos sintéticos.
+- **Cuentas y expediente completamente locales**: registro con declaración de mayoría de edad y aviso de tratamiento de datos embebido (versión y SHA-256), inicio/cierre de sesión y restablecimiento de contraseña con token de un solo uso de 60 minutos. La contraseña se guarda solo como hash PBKDF2-SHA256 (sal de 128 bits, 210.000 iteraciones); la sesión usa token de 256 bits con ventana renovable de 14 días.
+- **Persistencia de memoria**: la cuenta, el perfil, las observaciones, las condiciones, los antecedentes, los consentimientos y el historial de cálculos se guardan en la base de datos IndexedDB del navegador (esquema versionado con diez almacenes) y sobreviven a recargas y cierres. Todo el expediente se puede eliminar desde la aplicación.
+- Consentimiento explícito y separado para el expediente de datos de salud, con retiro que suspende el acceso, y registro versionado de cada aceptación.
 - Perfil cardiovascular declarado: fecha de nacimiento, sexo de referencia, país, tabaquismo, hipertensión y tipo de hipertensión, diabetes y enfermedad renal crónica.
 - Registro longitudinal de observaciones con fecha, unidad y procedencia atribuida por el titular.
 - Tendencias descriptivas de hasta 12 observaciones por parámetro, sin interpretación clínica automática y sin mezclar unidades distintas.
 - Exportación CSV independiente del historial de observaciones.
 - Registro de condiciones de salud declaradas, estado modificable (activa/resuelta/no especificado) y trazabilidad de cambios.
 - Registro de antecedentes cardiovasculares declarados.
-- Motor experimental **SCORE2-PURE-CO v1.0.0** para su población delimitada, con cálculo a 10 años, persistencia de la instantánea de entradas y consulta del historial.
+- Motor experimental **SCORE2-PURE-CO v1.0.0** ejecutado en el navegador para su población delimitada, con cálculo a 10 años, resolución de mediciones desde el expediente, persistencia de la instantánea de entradas y consulta del historial.
 - **Calculadora abierta sin registro**: ecuaciones PREVENT (AHA 2023) a 10 y 30 años por desenlace, percentiles de riesgo a 30 años y gráficos OMS 2019 (con y sin laboratorio, recalibración por región o país). Cálculo 100% local en el navegador, sin envío de datos, con puerta de mayoría de edad, aviso de tratamiento de datos y aviso médico. Documentada en [`docs/MOTOR_CALCULADORA_ABIERTA.md`](docs/MOTOR_CALCULADORA_ABIERTA.md) y validada numéricamente contra las fuentes publicadas ([`scripts/domain-validation`](scripts/domain-validation/README.md)).
+- **Política de privacidad, avisos de datos y aviso médico visibles** en un modal accesible desde la aplicación y la calculadora, con las fuentes científicas de cada modelo.
 - Recuperación de la última estimación guardada, consulta de resultados previos y exportación del historial a CSV.
 - Impresión del informe de una estimación; desde el diálogo del navegador se puede seleccionar «Guardar como PDF».
-- Carga guiada de un expediente sintético elegible, disponible solo en desarrollo/test, con nueve observaciones marcadas como sintéticas, sin eventos cardiovasculares y sin sobrescribir expedientes existentes.
-- Separación de los roles PostgreSQL de migración y aplicación, aislamiento de registros por usuario y políticas Row-Level Security (RLS).
+- Carga guiada de un expediente sintético elegible, disponible solo con el expediente vacío, con nueve observaciones marcadas como sintéticas, sin eventos cardiovasculares y sin sobrescribir expedientes existentes.
+- **Eliminación completa de la cuenta y del expediente desde la aplicación** (derecho de supresión local) y exportación del expediente.
 
 ## Alcance clínico del motor disponible
 
@@ -34,13 +35,13 @@ El motor no produce diagnósticos, categorías terapéuticas ni recomendaciones 
 
 ## Arquitectura
 
-- `frontend/`: React 19, TypeScript, Vite, PWA y Nginx como proxy de mismo origen.
-- `backend/`: Flask, SQLAlchemy 2, Alembic, Argon2id, JWT de acceso y refresh tokens opacos rotatorios.
-- `database/`: inicialización/reconciliación de roles PostgreSQL.
-- `docs/`: arquitectura, SRS, seguridad, decisiones clínicas y guía de demostración.
-- `scripts/`: generación de secretos locales y utilidades operativas.
+- `frontend/`: React 19, TypeScript, Vite y PWA. La aplicación publicada funciona **sin servidor**: la capa de datos vive en `src/local/` (IndexedDB versionado en `db.ts`, criptografía en `crypto.ts`, avisos embebidos en `notices.ts`, SCORE2 en `score2.ts` y la API local con aislamiento por cuenta en `localApi.ts`); `src/api.ts` expone la superficie pública. Los textos legales compartidos están en `src/legal/content.ts`.
+- `backend/`: Flask, SQLAlchemy 2, Alembic, Argon2id, JWT de acceso y refresh tokens opacos rotatorios. Se mantiene para autohospedaje con Docker Compose; el despliegue público no lo utiliza.
+- `database/`: inicialización/reconciliación de roles PostgreSQL (autohospedaje).
+- `docs/`: arquitectura, SRS, seguridad, decisiones clínicas, notas de versión y guía de demostración.
+- `scripts/`: generación de secretos locales, utilidades operativas y el paquete de validación numérica de los modelos (`scripts/domain-validation/`).
 
-El rol `psiquikam_migrator` ejecuta Alembic. El backend opera con `psiquikam_app`, que no es propietario del esquema ni tiene `BYPASSRLS`. Los secretos locales se mantienen en archivos `.env` ignorados por Git y no deben incluirse en paquetes ni compartirse.
+En el autohospedaje con Docker, el rol `psiquikam_migrator` ejecuta Alembic y el backend opera con `psiquikam_app`, que no es propietario del esquema ni tiene `BYPASSRLS`. Los secretos locales se mantienen en archivos `.env` ignorados por Git y no deben incluirse en paquetes ni compartirse.
 
 ## Requisitos
 
