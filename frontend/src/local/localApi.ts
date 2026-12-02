@@ -119,13 +119,13 @@ const OBSERVATION_UNITS: Record<string, string[]> = {
 
 const EVENT_TYPES = new Set([
   'myocardial_infarction', 'ischemic_stroke', 'hemorrhagic_stroke',
-  'transient_ischemic_attack', 'peripheral_artery_disease',
+  'transient_ischemic_attack', 'peripheral_arterial_disease',
   'heart_failure', 'cardiac_arrest', 'other',
 ]);
 
 const CONDITION_CODES = new Set([
   'hypertension', 'diabetes_type_1', 'diabetes_type_2', 'chronic_kidney_disease',
-  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_artery_disease', 'other',
+  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_arterial_disease', 'other',
 ]);
 
 const OBSERVATION_SOURCES = new Set(['manual', 'laboratory_report_transcribed', 'device_recorded']);
@@ -825,7 +825,7 @@ async function score2Eligibility(user: UserRecord): Promise<{ age: number; profi
     throw new LocalApiError('SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos', 'score2_secondary_prevention_not_supported');
   }
   const conditions = await getAllByUser<ConditionRecord>(STORES.conditions, user.id);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_artery_disease', 'diabetes_type_1', 'diabetes_type_2']);
+  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
   if (conditions.some((condition) => excluded.has(condition.code))) {
     throw new LocalApiError('Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo', 'score2_secondary_prevention_not_supported');
   }

@@ -1,7 +1,7 @@
 {
   "name": "psiquikam-risk-web",
   "private": true,
-  "version": "0.6.0-dev",
+  "version": "0.7.0-dev",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
