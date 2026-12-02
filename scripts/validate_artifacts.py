@@ -125,8 +125,8 @@ def main() -> int:
         else:
             if preprod.get("runtime") != "docker" or preprod.get("rootDir") != "backend":
                 failures.append("Render preproduction API must build the backend Docker context")
-            if preprod.get("preDeployCommand") != "alembic upgrade head":
-                failures.append("Render must run Alembic before starting the API")
+            if preprod.get("preDeployCommand") not in (None, "alembic upgrade head"):
+                failures.append("Render preDeployCommand, when present, must only run Alembic migrations")
             if preprod.get("autoDeployTrigger") != "off":
                 failures.append("Render preproduction auto-deploy must remain disabled until manually approved")
             env = {item.get("key"): item.get("value") for item in preprod.get("envVars", [])}
@@ -163,6 +163,8 @@ def main() -> int:
     entrypoint = entrypoint_path.read_text(encoding="utf-8") if entrypoint_path.exists() else ""
     if 'APP_PORT="${PORT:-5000}"' not in entrypoint:
         failures.append("Backend entrypoint must listen on the Render-provided PORT")
+    if "alembic upgrade head" not in entrypoint:
+        failures.append("Backend entrypoint must apply Alembic migrations before serving (Render Free has no preDeployCommand)")
 
     srs_path = ROOT / "docs/requirements/SRS_v0.5.md"
     if not srs_path.exists():

@@ -1,4 +1,4 @@
-const https = require('node:https');
+import https from 'node:https';
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -20,7 +20,7 @@ function respondError(res, statusCode, message) {
   res.end(JSON.stringify({ error: { code: 'upstream_unavailable', message } }));
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   const backendOrigin = process.env.BACKEND_ORIGIN;
   const proxySecret = process.env.PSIQUIKAM_BACKEND_PROXY_SECRET;
 
@@ -91,4 +91,4 @@ module.exports = async function handler(req, res) {
 
   if (body && body.length) upstream.write(body);
   upstream.end();
-};
+}
