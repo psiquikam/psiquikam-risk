@@ -93,7 +93,7 @@ En Git Bash de Windows, para comandos `docker compose run` que incluyan rutas ab
 1. Crear una cuenta con correo de prueba y contraseña de al menos 12 caracteres.
 2. Abrir Mailpit, confirmar la dirección y regresar a la aplicación para iniciar sesión.
 3. Aceptar el consentimiento únicamente para el expediente de demostración.
-4. Registrar un perfil sintético elegible: país CO, edad de 40 a 69 años, sexo femenino o masculino para referencia, hipertensión primaria, ausencia declarada de diabetes, estado de tabaquismo conocido y sin eventos cardiovasculares previos.
+4. Registrar un perfil sintético elegible: país CO, edad de 40 a 69 años, sexo femenino o masculino para referencia, hipertensión primaria, ausencia declarada de diabetes, estado de tabaquimiento conocido y sin eventos cardiovasculares previos.
 5. Registrar presión sistólica, colesterol total y HDL con sus unidades y fechas.
 6. Ejecutar la estimación, revisar las limitaciones, consultar el resultado guardado y el historial.
 7. Recargar la página para comprobar que el resultado se recupera desde PostgreSQL; descargar CSV o imprimir/guardar el informe como PDF.
@@ -110,4 +110,4 @@ Esta es una versión **0.6.0-dev para demostración técnica con datos sintétic
 
 ## Despliegue remoto
 
-La configuración actual preparada en `render.yaml` y `frontend/vercel.json` corresponde a **preproducción privada con datos sintéticos**, no a producción asistencial. Sigue `docs/deployment/preproduction-render-neon-vercel.md`. La versión alterna con servidor y base de datos (Vercel + Render Free + Neon, sin costo) se describe en `docs/deployment/alternativa-servidor-gratuito.md`. La liberación de producción real permanece bloqueada hasta cerrar los gates de `docs/deployment/production-release-gates.md`.
+La publicación predeterminada (Vercel, `frontend/vercel.json`) funciona **en modo local**: cuenta y expediente en el navegador, sin envío de datos. La **versión alterna con servidor y base de datos** se activa en el mismo despliegue con una sola variable de entorno (`DATABASE_URL`, PostgreSQL gratuito de Neon): la API serverless de `frontend/api/[...path].js` (`frontend/server/`) procesa y persiste cuenta, expediente y cálculos en PostgreSQL, con detección en tiempo de ejecución vía `/api/config` que nunca bloquea la publicación y retorno al modo local en cualquier momento. Guía paso a paso en `docs/deployment/alternativa-servidor-gratuito.md`; pruebas automatizadas de la API con `node server/test/e2e.mjs` (84 comprobaciones). La ruta alternativa con backend Flask propio (Render) sigue documentada en `docs/deployment/preproduction-render-neon-vercel.md`, y la liberación de producción real permanece bloqueada hasta cerrar los gates de `docs/deployment/production-release-gates.md`.
