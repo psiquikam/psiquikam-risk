@@ -95,7 +95,7 @@ export default function PublicCalculator({ onClose }: { onClose: () => void }) {
           {SCIENTIFIC_SOURCES.map((source) => (
             <li key={source.url}>
               <strong>{source.title}</strong>
-              <p>{source.citation} <a href={source.url} target="\"_blank\"" rel="\"noreferrer\"">Ver publicación</a>.</p>
+              <p>{source.citation} <a href={source.url} target="_blank" rel="noreferrer">Ver publicación</a>.</p>
               <p>{source.note}</p>
             </li>
           ))}

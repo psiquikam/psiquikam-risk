@@ -80,7 +80,7 @@ export default function PolicyModal({ onClose }: { onClose: () => void }) {
           {SCIENTIFIC_SOURCES.map((source) => (
             <li key={source.url}>
               <strong>{source.title}</strong>
-              <p>{source.citation} <a href={source.url} target="\"_blank\"" rel="\"noreferrer\"">Ver publicación</a>.</p>
+              <p>{source.citation} <a href={source.url} target="_blank" rel="noreferrer">Ver publicación</a>.</p>
               <p className="muted small">{source.note}</p>
             </li>
           ))}
