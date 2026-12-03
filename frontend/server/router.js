@@ -588,7 +588,6 @@ async function calculateScore2({ db, req, res }) {
     total_cholesterol: ['total_cholesterol', ['mg/dL', 'mmol/L'], 'total_cholesterol', 'total_cholesterol_unit'],
     hdl_cholesterol: ['hdl_cholesterol', ['mg/dL', 'mmol/L'], 'hdl_cholesterol', 'hdl_cholesterol_unit'],
   };
-
   const observationIds = payload.measurement_observation_ids ?? {};
   const calculationValues = { ...payload };
   const measurementSources = {};
