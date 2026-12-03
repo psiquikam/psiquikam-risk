@@ -411,7 +411,7 @@ export default function App() {
   if (loading) return <main className="loading-screen"><div className="spinner"/><p>Iniciando Psiquikam Risk…</p></main>;
 
   if (isVerifyPath) {
-    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href=“/”>Volver al inicio</a></section></main>;
+    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href="/">Volver al inicio</a></section></main>;
   }
 
   if (isResetPath) {
