@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { riskApi } from '../api';
+import { riskApi, isServerMode } from '../api';
 import { openRiskReportWindow } from '../reports/riskReport';
 import type {
   HealthCondition,
@@ -314,7 +314,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
           <option value="yes">Sí</option>
         </select>
       </label>
-      <p className="muted small">Cada variable puede tomarse de una observación propia compatible o introducirse manualmente para esta evaluación. Al seleccionar una observación, el servidor recupera su valor y unidad originales y conserva su identificador y fecha en la instantánea del cálculo.</p>
+      <p className="muted small">Cada variable puede tomarse de una observación propia compatible o introducirse manualmente para esta evaluación. Al seleccionar una observación, {isServerMode ? 'el servidor recupera' : 'la aplicación recupera'} su valor y unidad originales y conserva su identificador y fecha en la instantánea del cálculo.</p>
       <button disabled={disabled}>{submitting ? 'Calculando…' : 'Calcular riesgo a 10 años'}</button>
     </form>
 

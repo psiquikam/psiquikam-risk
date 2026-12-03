@@ -2,7 +2,8 @@ import { useState } from 'react';
 import PreventCalculatorPanel from './PreventCalculatorPanel';
 import WhoCalculatorPanel from './WhoCalculatorPanel';
 import './public-calculator.css';
-import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_TEXT, SCIENTIFIC_SOURCES } from '../legal/content';
+import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_TEXT, PRIVACY_POLICY_SERVER_TEXT, SCIENTIFIC_SOURCES } from '../legal/content';
+import { isServerMode } from '../api';
 
 type Tab = 'prevent' | 'who' | 'fuentes';
 
@@ -14,7 +15,9 @@ const DATA_NOTICE_TEXT = `Esta calculadora abierta funciona por completo en tu n
 
 No se envía ningún dato a servidores: no hay peticiones de red asociadas al cálculo, no se crean cuentas, no se usan cookies de seguimiento, no se registran analíticas y no se almacena nada en el almacenamiento del navegador ni en bases de datos. Al cerrar o recargar la página, los datos introducidos desaparecen.
 
-El envío de información a servidores no existe en ningún modo de esta aplicación: el modo con cuenta y expediente personal también funciona por completo en tu navegador (guarda el expediente solo en este dispositivo) y cuenta con su propio aviso de tratamiento de datos.
+${isServerMode
+  ? 'Esta calculadora abierta no envía ningún dato. La versión alterna con cuenta de esta publicación guarda el expediente en el servidor conforme a su propio aviso de tratamiento de datos; aquí no se transmite nada.'
+  : 'El envío de información a servidores no existe en ningún modo de esta aplicación: el modo con cuenta y expediente personal también funciona por completo en tu navegador (guarda el expediente solo en este dispositivo) y cuenta con su propio aviso de tratamiento de datos.'}
 
 Dado que en esta calculadora no hay tratamiento de datos personales por parte de un tercero, no aplica una finalidad de tratamiento ni derechos de titular frente a un responsable. Si en el futuro se activa alguna función que transmita o almacene datos fuera del dispositivo, se publicará aquí un aviso actualizado antes de habilitarla.`;
 
@@ -105,7 +108,7 @@ export default function PublicCalculator({ onClose }: { onClose: () => void }) {
           <li>La calidad del resultado depende de la calidad de los datos que introduzcas. Valida las unidades antes de calcular.</li>
         </ul>
         <h2>Política de privacidad</h2>
-        <p className="policy-paragraphs">{PRIVACY_POLICY_TEXT}</p>
+        <p className="policy-paragraphs">{isServerMode ? PRIVACY_POLICY_SERVER_TEXT : PRIVACY_POLICY_TEXT}</p>
         <h2>Créditos</h2>
         <p>Implementación propia sobre datos publicados: <em>preventr</em> (MIT), <em>WHORiskCalculator</em> (MIT) y <em>preventpercentiles</em>. Los autores originales de los modelos no participaron en esta implementación y no respaldan este producto.</p>
       </div>}
