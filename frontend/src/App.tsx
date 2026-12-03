@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { api, getAccessToken, refreshSession, isServerMode } from './api';
+import { api, getAccessToken, refreshSession, isServerMode, detectApiMode } from './api';
 import type { ProfilePayload, Observation, HealthCondition, HealthConditionStatus } from './api';
 import Score2PureCalculator from './components/Score2PureCalculator';
 import ObservationTrendChart from './components/ObservationTrendChart';
@@ -126,6 +126,9 @@ export default function App() {
   useEffect(() => {
     let active = true;
     async function bootstrap() {
+      // La arquitectura (servidor con base de datos o local del navegador) se
+      // decide una sola vez al arrancar; sin respuesta, la app queda en local.
+      await detectApiMode();
       if (isResetPath) {
         window.history.replaceState(null, '', '/reset-password');
         setLoading(false);
@@ -220,7 +223,7 @@ export default function App() {
       if (result.active) await loadHealthData(); else {
         setProfile(blankProfile); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setCareRoute('primary_prevention_tracking');
       }
-      setMessage(accept ? (isServerMode ? 'Consentimiento registrado. El expediente quedó habilitado en tu cuenta.' : 'Consentimiento registrado. El expediente quedó habilitado en este navegador.') : 'Retiro registrado. El acceso al expediente quedó suspendido.');
+      setMessage(accept ? (isServerMode() ? 'Consentimiento registrado. El expediente quedó habilitado en tu cuenta.' : 'Consentimiento registrado. El expediente quedó habilitado en este navegador.') : 'Retiro registrado. El acceso al expediente quedó suspendido.');
     } catch (err) { setError(getError(err)); }
     finally { setBusy(false); }
   }
@@ -358,7 +361,7 @@ export default function App() {
   }
 
   async function handleDeleteAccount() {
-    if (!window.confirm(isServerMode ? '¿Eliminar definitivamente la cuenta y todos los datos guardados en el servidor? Esta acción no se puede deshacer.' : '¿Eliminar definitivamente la cuenta y todos los datos guardados en este navegador? Esta acción no se puede deshacer.')) return;
+    if (!window.confirm(isServerMode() ? '¿Eliminar definitivamente la cuenta y todos los datos guardados en el servidor? Esta acción no se puede deshacer.' : '¿Eliminar definitivamente la cuenta y todos los datos guardados en este navegador? Esta acción no se puede deshacer.')) return;
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await api.deleteAccount();
@@ -411,7 +414,7 @@ export default function App() {
   if (loading) return <main className="loading-screen"><div className="spinner"/><p>Iniciando Psiquikam Risk…</p></main>;
 
   if (isVerifyPath) {
-    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href="/">Volver al inicio</a></section></main>;
+    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href=\"/\">Volver al inicio</a></section></main>;
   }
 
   if (isResetPath) {
@@ -420,13 +423,13 @@ export default function App() {
         <label>Nueva contraseña<input type="password" minLength={12} maxLength={256} required value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} autoComplete="new-password"/></label>
         <button disabled={busy}>Actualizar contraseña</button>
       </form>}
-      <Feedback message={message} error={error}/><a href="/">Volver al inicio</a>
+      <Feedback message={message} error={error}/><a href=\"/\">Volver al inicio</a>
     </section></main>;
   }
 
   if (!user) {
     return <main className="auth-shell"><section className="auth-card"><Brand/>
-      <div className="environment-warning"><strong>{isServerMode ? 'Modo servidor.' : 'Modo local.'}</strong> {isServerMode ? 'La cuenta y el expediente se guardan en la base de datos PostgreSQL del servidor; puedes acceder a ellos desde varios dispositivos con tu correo y contraseña. La calculadora abierta sigue ejecutándose íntegramente en tu navegador.' : 'La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.'}</div>
+      <div className="environment-warning"><strong>{isServerMode() ? 'Modo servidor.' : 'Modo local.'}</strong> {isServerMode() ? 'La cuenta y el expediente se guardan en la base de datos PostgreSQL del servidor; puedes acceder a ellos desde varios dispositivos con tu correo y contraseña. La calculadora abierta sigue ejecutándose íntegramente en tu navegador.' : 'La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.'}</div>
       <h1>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
       <p className="muted">Registro personal y seguimiento de información cardiovascular.</p>
       <form onSubmit={handleAuth} className="stack">
@@ -447,11 +450,11 @@ export default function App() {
 
   return <main className="app-shell">
     <header className="topbar"><Brand/><div className="user-area"><span>{user.email}</span><button className="secondary small-button" onClick={() => void handleLogout()} disabled={busy}>Cerrar sesión</button></div></header>
-    <div className="environment-banner"><strong>{isServerMode ? 'EXPEDIENTE EN SERVIDOR' : 'EXPEDIENTE LOCAL'}</strong> · {isServerMode ? 'Los datos se procesan en la API y se guardan en PostgreSQL, con acceso autenticado desde tus dispositivos.' : 'Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor.'} Contenido informativo: no sustituye la valoración clínica.</div>
+    <div className="environment-banner"><strong>{isServerMode() ? 'EXPEDIENTE EN SERVIDOR' : 'EXPEDIENTE LOCAL'}</strong> · {isServerMode() ? 'Los datos se procesan en la API y se guardan en PostgreSQL, con acceso autenticado desde tus dispositivos.' : 'Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor.'} Contenido informativo: no sustituye la valoración clínica.</div>
     <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento activo' : 'Consentimiento pendiente'}</div></section>
     {consentActive && <>
       <nav className="workspace-nav" aria-label="Secciones del expediente">
-        <a href="#calculator">Evaluación</a><a href="#profile">Perfil</a><a href="#observations">Observaciones</a><a href="#conditions">Condiciones</a><a href="#trends">Tendencias</a><a href="#events">Antecedentes</a>
+        <a href="\"#calculator\"">Evaluación</a><a href="\"#profile\"">Perfil</a><a href="\"#observations\"">Observaciones</a><a href="\"#conditions\"">Condiciones</a><a href="\"#trends\"">Tendencias</a><a href="\"#events\"">Antecedentes</a>
       </nav>
       <section className="workspace-summary" aria-label="Resumen del expediente">
         <div className="summary-item"><span>Campos descriptivos del perfil</span><strong>{profileFieldCount}/6</strong></div>
@@ -493,11 +496,11 @@ export default function App() {
       <div className="grid-two">
         <section className="panel" id="profile"><h2>Perfil cardiovascular</h2><form className="stack" onSubmit={saveProfile}>
           <label>Fecha de nacimiento<input type="date" value={profile.date_of_birth} onChange={(e) => setProfile({...profile, date_of_birth: e.target.value})}/></label>
-          <label>Sexo para eventual referencia de modelo<select value={profile.sex_for_reference_model} onChange={(e) => setProfile({...profile, sex_for_reference_model: e.target.value as ProfileForm['sex_for_reference_model']})}><option value="">No informado</option><option value="female">Femenino</option><option value="male">Masculino</option><option value="not_specified">No especificado por la persona</option></select></label>
+          <label>Sexo para eventual referencia de modelo<select value={profile.sex_for_reference_model} onChange={(e) => setProfile({...profile, sex_for_reference_model: e.target.value as ProfileForm['sex_for_reference_model']})}><option value="\"\">No informado</option><option value="\"female\"">Femenino</option><option value="\"male\"">Masculino</option><option value="\"not_specified\"">No especificado por la persona</option></select></label>
           <label>País de residencia (ISO 3166-1 alfa-2)<input maxLength={2} value={profile.country_code} onChange={(e) => setProfile({...profile, country_code: e.target.value.toUpperCase()})}/></label>
-          <label>Estado de tabaquismo<select value={profile.smoking_status} onChange={(e) => setProfile({...profile, smoking_status: e.target.value as ProfileForm['smoking_status']})}><option value="unknown">No informado</option><option value="never">Nunca</option><option value="former">Exfumador</option><option value="current">Actual</option></select></label>
+          <label>Estado de tabaquismo<select value={profile.smoking_status} onChange={(e) => setProfile({...profile, smoking_status: e.target.value as ProfileForm['smoking_status']})}><option value="\"unknown\"">No informado</option><option value="\"never\"">Nunca</option><option value="\"former\"">Exfumador</option><option value="\"current\"">Actual</option></select></label>
           <BooleanSelect label="Diagnóstico declarado de hipertensión" value={profile.has_hypertension_diagnosis} onChange={(v) => setProfile({...profile, has_hypertension_diagnosis: v, hypertension_type: v === 'yes' ? profile.hypertension_type : 'unknown'})}/>
-          {profile.has_hypertension_diagnosis === 'yes' && <label>Tipo de hipertensión declarado<select value={profile.hypertension_type} onChange={(e) => setProfile({...profile, hypertension_type: e.target.value as ProfileForm['hypertension_type']})}><option value="unknown">No informado / no confirmado</option><option value="primary">Primaria (esencial)</option><option value="secondary">Secundaria</option></select></label>}
+          {profile.has_hypertension_diagnosis === 'yes' && <label>Tipo de hipertensión declarado<select value={profile.hypertension_type} onChange={(e) => setProfile({...profile, hypertension_type: e.target.value as ProfileForm['hypertension_type']})}><option value="\"unknown\"">No informado / no confirmado</option><option value="\"primary\"">Primaria (esencial)</option><option value="\"secondary\"">Secundaria</option></select></label>}
           <BooleanSelect label="Diagnóstico declarado de diabetes" value={profile.has_diabetes_diagnosis} onChange={(v) => setProfile({...profile, has_diabetes_diagnosis: v})}/>
           <BooleanSelect label="Diagnóstico declarado de enfermedad renal crónica" value={profile.has_chronic_kidney_disease} onChange={(v) => setProfile({...profile, has_chronic_kidney_disease: v})}/>
           <button disabled={busy}>Guardar perfil</button>
@@ -528,21 +531,21 @@ export default function App() {
             {conditionOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select></label>
           <label>Nombre o detalle descriptivo<input required maxLength={160} value={conditionDisplayName} onChange={(e) => setConditionDisplayName(e.target.value)} /></label>
-          <label>Estado<select value={conditionStatus} onChange={(e) => setConditionStatus(e.target.value as HealthConditionStatus)}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></label>
+          <label>Estado<select value={conditionStatus} onChange={(e) => setConditionStatus(e.target.value as HealthConditionStatus)}><option value="\"active\"">Activa</option><option value="\"resolved\"">Resuelta</option><option value="\"unknown\"">No especificado</option></select></label>
           <label>Fecha de inicio (opcional)<input type="date" value={conditionOnsetDate} onChange={(e) => setConditionOnsetDate(e.target.value)} /></label>
           <button disabled={busy}>Registrar condición</button>
         </form>
         {conditions.length === 0 ? <div className="empty-state"><strong>No hay condiciones declaradas.</strong><span>Los registros que agregues aparecerán aquí.</span></div> : <div className="table-wrap"><table><thead><tr><th>Condición</th><th>Fecha de inicio</th><th>Origen</th><th>Estado registrado</th><th>Acción</th></tr></thead><tbody>
-          {conditions.map((item) => <tr key={item.id}><td><strong>{item.display_name}</strong><small className="table-subtext">{item.code}</small></td><td>{item.onset_date || 'No informada'}</td><td>{item.source === 'self_reported' ? 'Autodeclarada' : 'Atribuida a profesional'}</td><td><select aria-label={`Estado de ${item.display_name}`} value={conditionStatusDrafts[item.id] || item.status} onChange={(e) => setConditionStatusDrafts((current) => ({ ...current, [item.id]: e.target.value as HealthConditionStatus }))}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></td><td><button type="button" className="secondary small-button" disabled={busy || (conditionStatusDrafts[item.id] || item.status) === item.status} onClick={() => void updateConditionStatus(item)}>Guardar</button></td></tr>)}
+          {conditions.map((item) => <tr key={item.id}><td><strong>{item.display_name}</strong><small className="table-subtext">{item.code}</small></td><td>{item.onset_date || 'No informada'}</td><td>{item.source === 'self_reported' ? 'Autodeclarada' : 'Atribuida a profesional'}</td><td><select aria-label={`Estado de ${item.display_name}`} value={conditionStatusDrafts[item.id] || item.status} onChange={(e) => setConditionStatusDrafts((current) => ({ ...current, [item.id]: e.target.value as HealthConditionStatus }))}><option value="\"active\"">Activa</option><option value="\"resolved\"">Resuelta</option><option value="\"unknown\"">No especificado</option></select></td><td><button type="button" className="secondary small-button" disabled={busy || (conditionStatusDrafts[item.id] || item.status) === item.status} onClick={() => void updateConditionStatus(item)}>Guardar</button></td></tr>)}
         </tbody></table></div>}
-        <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente {isServerMode ? 'en el servidor' : 'en el propio navegador'} al calcular.</p>
+        <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente {isServerMode() ? 'en el servidor' : 'en el propio navegador'} al calcular.</p>
       </section>
       <ObservationTrendChart observations={observations} />
-      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode ? 'Los datos permanecen en la base de datos hasta que los elimines.' : 'Los datos permanecen en este navegador hasta que los elimines.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
-      <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">{isServerMode ? 'Elimina del servidor la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos y auditoría). La acción no se puede deshacer.' : 'Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
+      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode() ? 'Los datos permanecen en la base de datos hasta que los elimines.' : 'Los datos permanecen en este navegador hasta que los elimines.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
+      <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">{isServerMode() ? 'Elimina del servidor la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos y auditoría). La acción no se puede deshacer.' : 'Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
     </>}
     {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}
-    <footer>Psiquikam Risk · Versión 0.7.0-dev · {isServerMode ? 'Modo servidor: los datos se guardan en la base de datos del servidor' : 'Modo local: los datos se guardan solo en este navegador'} · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
+    <footer>Psiquikam Risk · Versión 0.7.0-dev · {isServerMode() ? 'Modo servidor: los datos se guardan en la base de datos del servidor' : 'Modo local: los datos se guardan solo en este navegador'} · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
   </main>;
 }
 
@@ -555,5 +558,5 @@ function Feedback({ message, error }: { message: string; error: string }) {
 }
 
 function BooleanSelect({ label, value, onChange }: { label: string; value: 'yes' | 'no' | 'unknown'; onChange: (value: 'yes' | 'no' | 'unknown') => void }) {
-  return <label>{label}<select value={value} onChange={(e) => onChange(e.target.value as 'yes' | 'no' | 'unknown')}><option value="unknown">No informado</option><option value="yes">Sí</option><option value="no">No</option></select></label>;
+  return <label>{label}<select value={value} onChange={(e) => onChange(e.target.value as 'yes' | 'no' | 'unknown')}><option value="\"unknown\"">No informado</option><option value="\"yes\"">Sí</option><option value="\"no\"">No</option></select></label>;
 }

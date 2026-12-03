@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { getAccountPrivacyNotice, getHealthDataNotice } from '../local/notices';
 import type { EmbeddedNotice } from '../local/notices';
 import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_TEXT, PRIVACY_POLICY_SERVER_TEXT, SCIENTIFIC_SOURCES } from '../legal/content';
-import { api, isServerMode } from '../api';
+import { isServerMode } from '../api';
+import { fetchServerNotices } from '../serverApi';
 
 type Tab = 'privacidad' | 'avisos' | 'medico' | 'fuentes';
 
@@ -30,17 +31,12 @@ export default function PolicyModal({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let active = true;
-    if (isServerMode) {
-      // Modo servidor: los avisos reales se sirven desde la API; el aviso de
-      // datos de salud solo está disponible con sesión iniciada.
-      void api.privacyNotice().then((notice) => {
-        if (active) setAccountNotice({ version: notice.version, text: notice.text, sha256: notice.sha256, approved_for_production: notice.approved_for_production });
-      }).catch(() => {});
-      void api.consents().then((data) => {
-        if (active) setHealthNotice({
-          version: data.notice.version, text: data.notice.text, sha256: data.notice.sha256,
-          approved_for_production: data.notice.approved_for_production,
-        });
+    if (isServerMode()) {
+      // Modo servidor: los avisos vigentes se sirven desde la API.
+      void fetchServerNotices().then(({ account, health }) => {
+        if (!active) return;
+        setAccountNotice(account);
+        setHealthNotice(health);
       }).catch(() => { if (active) setHealthNoticeSignedOut(true); });
     } else {
       void getAccountPrivacyNotice().then((notice) => { if (active) setAccountNotice(notice); });
@@ -71,12 +67,12 @@ export default function PolicyModal({ onClose }: { onClose: () => void }) {
         ))}
       </nav>
       <div className="policy-body">
-        {tab === 'privacidad' && <p className="policy-paragraphs">{isServerMode ? PRIVACY_POLICY_SERVER_TEXT : PRIVACY_POLICY_TEXT}</p>}
+        {tab === 'privacidad' && <p className="policy-paragraphs">{isServerMode() ? PRIVACY_POLICY_SERVER_TEXT : PRIVACY_POLICY_TEXT}</p>}
         {tab === 'avisos' && <>
           <p className="policy-intro">Estos son los avisos exactos cuya aceptación se registra con versión. El aviso de cuenta se acepta al registrarse; el de datos de salud, de forma separada y opcional, dentro de la aplicación.</p>
           <NoticeBlock title="Aviso de tratamiento de datos para la gestión de la cuenta" notice={accountNotice} />
-          {isServerMode && healthNoticeSignedOut
-            ? <div className="policy-notice"><h3>Aviso y autorización de datos de salud</h3><p>Inicia sesión en la aplicación para consultar el aviso de datos de salud vigente de esta publicación.</p></div>
+          {isServerMode() && healthNoticeSignedOut
+            ? <div className="policy-notice"><h3>Aviso y autorización de datos de salud</h3><p>No fue posible recuperar el aviso de datos de salud del servidor. Comprueba la conexión e inténtalo de nuevo.</p></div>
             : <NoticeBlock title="Aviso y autorización de datos de salud" notice={healthNotice} />}
         </>}
         {tab === 'medico' && <p className="policy-paragraphs">{MEDICAL_DISCLAIMER}</p>}
@@ -84,7 +80,7 @@ export default function PolicyModal({ onClose }: { onClose: () => void }) {
           {SCIENTIFIC_SOURCES.map((source) => (
             <li key={source.url}>
               <strong>{source.title}</strong>
-              <p>{source.citation} <a href={source.url} target="_blank" rel="noreferrer">Ver publicación</a>.</p>
+              <p>{source.citation} <a href={source.url} target="\"_blank\"" rel="\"noreferrer\"">Ver publicación</a>.</p>
               <p className="muted small">{source.note}</p>
             </li>
           ))}
