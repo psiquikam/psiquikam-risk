@@ -22,6 +22,14 @@
 - Documentación del motor en `docs/MOTOR_CALCULADORA_ABIERTA.md` y actualización del registro clínico (`docs/clinical/clinical-model-register.md`, v1.3).
 - Paquete de validación reproducible en `scripts/domain-validation/`: la implementación se validó contra las fuentes publicadas (481 comprobaciones Python; **8154 comprobaciones TypeScript** incluidos 8 casos dorados y 6 casos de error del puerto SCORE2-PURE; error máximo 2,9 × 10⁻¹³) y se verificó la interfaz con navegador real.
 
+## Versión alterna con servidor y base de datos (despliegue sin costo)
+
+- La misma base de código puede construirse en **modo servidor** (`VITE_API_MODE=server`): `src/api.ts` selecciona en build entre la implementación local (`src/local/localApi.ts`) y el cliente HTTP restaurado (`src/serverApi.ts`), con firma idéntica verificada en compilación; el gateway `frontend/api/[...path].js` reenvía `/api/*` a la API Flask con el secreto de servicio.
+- La publicación predeterminada **no cambia**: sin `VITE_API_MODE` la build sigue siendo 100% local. La versión alterna se activa en un despliegue aparte (o en el mismo) definiendo la variable en Vercel; guía completa en `docs/deployment/alternativa-servidor-gratuito.md` (Vercel Hobby + Render Free + Neon Free, Redis y SMTP opcionales).
+- Nuevo endpoint **`DELETE /api/v1/me/account`** (derecho de supresión en modo servidor): elimina de PostgreSQL la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos, tokens, sesiones y auditoría), replicando la garantía del modo local; cubierto por `backend/tests/test_api_account_deletion.py`.
+- La interfaz, el modal de política y la calculadora abierta muestran textos y avisos coherentes con el modo activo: en modo servidor el aviso de cuenta se sirve desde la API, la política describe el tratamiento con servidor (operador como responsable, Argon2id, RLS) y la calculadora abierta sigue siendo 100% local.
+- `render.yaml` apunta ahora a la rama `main` y mantiene el plan gratuito (migraciones Alembic en `entrypoint.sh`).
+
 ## Límites
 
 La aplicación es informativa y educativa: no diagnostica, no prescribe y no sustituye la valoración clínica. PREVENT y los percentiles provienen de poblaciones de EE. UU. (sin recalibración colombiana); los modelos OMS recalibran por región/país con datos hasta 2017; SCORE2-PURE-CO aplica la recalibración publicada para Colombia en su población delimitada (40-69 años, prevención primaria, sin diabetes ni ECV previa). En el modo local, la seguridad física del dispositivo es responsabilidad del titular: los datos no salen del navegador, pero quien acceda al navegador accede al expediente; se recomienda bloqueo de pantalla.
