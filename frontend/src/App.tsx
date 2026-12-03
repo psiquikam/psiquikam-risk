@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { api, getAccessToken, refreshSession } from './api';
+import { api, getAccessToken, refreshSession, isServerMode } from './api';
 import type { ProfilePayload, Observation, HealthCondition, HealthConditionStatus } from './api';
 import Score2PureCalculator from './components/Score2PureCalculator';
 import ObservationTrendChart from './components/ObservationTrendChart';
@@ -220,7 +220,7 @@ export default function App() {
       if (result.active) await loadHealthData(); else {
         setProfile(blankProfile); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setCareRoute('primary_prevention_tracking');
       }
-      setMessage(accept ? 'Consentimiento registrado. El expediente quedó habilitado en este navegador.' : 'Retiro registrado. El acceso al expediente quedó suspendido.');
+      setMessage(accept ? (isServerMode ? 'Consentimiento registrado. El expediente quedó habilitado en tu cuenta.' : 'Consentimiento registrado. El expediente quedó habilitado en este navegador.') : 'Retiro registrado. El acceso al expediente quedó suspendido.');
     } catch (err) { setError(getError(err)); }
     finally { setBusy(false); }
   }
@@ -358,7 +358,7 @@ export default function App() {
   }
 
   async function handleDeleteAccount() {
-    if (!window.confirm('¿Eliminar definitivamente la cuenta y todos los datos guardados en este navegador? Esta acción no se puede deshacer.')) return;
+    if (!window.confirm(isServerMode ? '¿Eliminar definitivamente la cuenta y todos los datos guardados en el servidor? Esta acción no se puede deshacer.' : '¿Eliminar definitivamente la cuenta y todos los datos guardados en este navegador? Esta acción no se puede deshacer.')) return;
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await api.deleteAccount();
@@ -411,7 +411,7 @@ export default function App() {
   if (loading) return <main className="loading-screen"><div className="spinner"/><p>Iniciando Psiquikam Risk…</p></main>;
 
   if (isVerifyPath) {
-    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href="/">Volver al inicio</a></section></main>;
+    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href=“/”>Volver al inicio</a></section></main>;
   }
 
   if (isResetPath) {
@@ -426,7 +426,7 @@ export default function App() {
 
   if (!user) {
     return <main className="auth-shell"><section className="auth-card"><Brand/>
-      <div className="environment-warning"><strong>Modo local.</strong> La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.</div>
+      <div className="environment-warning"><strong>{isServerMode ? 'Modo servidor.' : 'Modo local.'}</strong> {isServerMode ? 'La cuenta y el expediente se guardan en la base de datos PostgreSQL del servidor; puedes acceder a ellos desde varios dispositivos con tu correo y contraseña. La calculadora abierta sigue ejecutándose íntegramente en tu navegador.' : 'La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.'}</div>
       <h1>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
       <p className="muted">Registro personal y seguimiento de información cardiovascular.</p>
       <form onSubmit={handleAuth} className="stack">
@@ -447,7 +447,7 @@ export default function App() {
 
   return <main className="app-shell">
     <header className="topbar"><Brand/><div className="user-area"><span>{user.email}</span><button className="secondary small-button" onClick={() => void handleLogout()} disabled={busy}>Cerrar sesión</button></div></header>
-    <div className="environment-banner"><strong>EXPEDIENTE LOCAL</strong> · Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor. Contenido informativo: no sustituye la valoración clínica.</div>
+    <div className="environment-banner"><strong>{isServerMode ? 'EXPEDIENTE EN SERVIDOR' : 'EXPEDIENTE LOCAL'}</strong> · {isServerMode ? 'Los datos se procesan en la API y se guardan en PostgreSQL, con acceso autenticado desde tus dispositivos.' : 'Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor.'} Contenido informativo: no sustituye la valoración clínica.</div>
     <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento activo' : 'Consentimiento pendiente'}</div></section>
     {consentActive && <>
       <nav className="workspace-nav" aria-label="Secciones del expediente">
@@ -535,14 +535,14 @@ export default function App() {
         {conditions.length === 0 ? <div className="empty-state"><strong>No hay condiciones declaradas.</strong><span>Los registros que agregues aparecerán aquí.</span></div> : <div className="table-wrap"><table><thead><tr><th>Condición</th><th>Fecha de inicio</th><th>Origen</th><th>Estado registrado</th><th>Acción</th></tr></thead><tbody>
           {conditions.map((item) => <tr key={item.id}><td><strong>{item.display_name}</strong><small className="table-subtext">{item.code}</small></td><td>{item.onset_date || 'No informada'}</td><td>{item.source === 'self_reported' ? 'Autodeclarada' : 'Atribuida a profesional'}</td><td><select aria-label={`Estado de ${item.display_name}`} value={conditionStatusDrafts[item.id] || item.status} onChange={(e) => setConditionStatusDrafts((current) => ({ ...current, [item.id]: e.target.value as HealthConditionStatus }))}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></td><td><button type="button" className="secondary small-button" disabled={busy || (conditionStatusDrafts[item.id] || item.status) === item.status} onClick={() => void updateConditionStatus(item)}>Guardar</button></td></tr>)}
         </tbody></table></div>}
-        <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente en el servidor.</p>
+        <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente {isServerMode ? 'en el servidor' : 'en el propio navegador'} al calcular.</p>
       </section>
       <ObservationTrendChart observations={observations} />
-      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. Los datos permanecen en este navegador hasta que los elimines.</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
-      <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
+      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode ? 'Los datos permanecen en la base de datos hasta que los elimines.' : 'Los datos permanecen en este navegador hasta que los elimines.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
+      <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">{isServerMode ? 'Elimina del servidor la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos y auditoría). La acción no se puede deshacer.' : 'Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
     </>}
     {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}
-    <footer>Psiquikam Risk · Versión 0.7.0-dev · Modo local: los datos se guardan solo en este navegador · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
+    <footer>Psiquikam Risk · Versión 0.7.0-dev · {isServerMode ? 'Modo servidor: los datos se guardan en la base de datos del servidor' : 'Modo local: los datos se guardan solo en este navegador'} · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
   </main>;
 }
 
