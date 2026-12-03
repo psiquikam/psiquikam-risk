@@ -414,7 +414,7 @@ export default function App() {
   if (loading) return <main className="loading-screen"><div className="spinner"/><p>Iniciando Psiquikam Risk…</p></main>;
 
   if (isVerifyPath) {
-    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href=\"/\">Volver al inicio</a></section></main>;
+    return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href="/">Volver al inicio</a></section></main>;
   }
 
   if (isResetPath) {
@@ -423,7 +423,7 @@ export default function App() {
         <label>Nueva contraseña<input type="password" minLength={12} maxLength={256} required value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} autoComplete="new-password"/></label>
         <button disabled={busy}>Actualizar contraseña</button>
       </form>}
-      <Feedback message={message} error={error}/><a href=\"/\">Volver al inicio</a>
+      <Feedback message={message} error={error}/><a href="/">Volver al inicio</a>
     </section></main>;
   }
 
@@ -454,7 +454,7 @@ export default function App() {
     <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento activo' : 'Consentimiento pendiente'}</div></section>
     {consentActive && <>
       <nav className="workspace-nav" aria-label="Secciones del expediente">
-        <a href="\"#calculator\"">Evaluación</a><a href="\"#profile\"">Perfil</a><a href="\"#observations\"">Observaciones</a><a href="\"#conditions\"">Condiciones</a><a href="\"#trends\"">Tendencias</a><a href="\"#events\"">Antecedentes</a>
+        <a href="#calculator">Evaluación</a><a href="#profile">Perfil</a><a href="#observations">Observaciones</a><a href="#conditions">Condiciones</a><a href="#trends">Tendencias</a><a href="#events">Antecedentes</a>
       </nav>
       <section className="workspace-summary" aria-label="Resumen del expediente">
         <div className="summary-item"><span>Campos descriptivos del perfil</span><strong>{profileFieldCount}/6</strong></div>
@@ -496,11 +496,11 @@ export default function App() {
       <div className="grid-two">
         <section className="panel" id="profile"><h2>Perfil cardiovascular</h2><form className="stack" onSubmit={saveProfile}>
           <label>Fecha de nacimiento<input type="date" value={profile.date_of_birth} onChange={(e) => setProfile({...profile, date_of_birth: e.target.value})}/></label>
-          <label>Sexo para eventual referencia de modelo<select value={profile.sex_for_reference_model} onChange={(e) => setProfile({...profile, sex_for_reference_model: e.target.value as ProfileForm['sex_for_reference_model']})}><option value="\"\">No informado</option><option value="\"female\"">Femenino</option><option value="\"male\"">Masculino</option><option value="\"not_specified\"">No especificado por la persona</option></select></label>
+          <label>Sexo para eventual referencia de modelo<select value={profile.sex_for_reference_model} onChange={(e) => setProfile({...profile, sex_for_reference_model: e.target.value as ProfileForm['sex_for_reference_model']})}><option value="">No informado</option><option value="female">Femenino</option><option value="male">Masculino</option><option value="not_specified">No especificado por la persona</option></select></label>
           <label>País de residencia (ISO 3166-1 alfa-2)<input maxLength={2} value={profile.country_code} onChange={(e) => setProfile({...profile, country_code: e.target.value.toUpperCase()})}/></label>
-          <label>Estado de tabaquismo<select value={profile.smoking_status} onChange={(e) => setProfile({...profile, smoking_status: e.target.value as ProfileForm['smoking_status']})}><option value="\"unknown\"">No informado</option><option value="\"never\"">Nunca</option><option value="\"former\"">Exfumador</option><option value="\"current\"">Actual</option></select></label>
+          <label>Estado de tabaquismo<select value={profile.smoking_status} onChange={(e) => setProfile({...profile, smoking_status: e.target.value as ProfileForm['smoking_status']})}><option value="unknown">No informado</option><option value="never">Nunca</option><option value="former">Exfumador</option><option value="current">Actual</option></select></label>
           <BooleanSelect label="Diagnóstico declarado de hipertensión" value={profile.has_hypertension_diagnosis} onChange={(v) => setProfile({...profile, has_hypertension_diagnosis: v, hypertension_type: v === 'yes' ? profile.hypertension_type : 'unknown'})}/>
-          {profile.has_hypertension_diagnosis === 'yes' && <label>Tipo de hipertensión declarado<select value={profile.hypertension_type} onChange={(e) => setProfile({...profile, hypertension_type: e.target.value as ProfileForm['hypertension_type']})}><option value="\"unknown\"">No informado / no confirmado</option><option value="\"primary\"">Primaria (esencial)</option><option value="\"secondary\"">Secundaria</option></select></label>}
+          {profile.has_hypertension_diagnosis === 'yes' && <label>Tipo de hipertensión declarado<select value={profile.hypertension_type} onChange={(e) => setProfile({...profile, hypertension_type: e.target.value as ProfileForm['hypertension_type']})}><option value="unknown">No informado / no confirmado</option><option value="primary">Primaria (esencial)</option><option value="secondary">Secundaria</option></select></label>}
           <BooleanSelect label="Diagnóstico declarado de diabetes" value={profile.has_diabetes_diagnosis} onChange={(v) => setProfile({...profile, has_diabetes_diagnosis: v})}/>
           <BooleanSelect label="Diagnóstico declarado de enfermedad renal crónica" value={profile.has_chronic_kidney_disease} onChange={(v) => setProfile({...profile, has_chronic_kidney_disease: v})}/>
           <button disabled={busy}>Guardar perfil</button>
@@ -531,12 +531,12 @@ export default function App() {
             {conditionOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select></label>
           <label>Nombre o detalle descriptivo<input required maxLength={160} value={conditionDisplayName} onChange={(e) => setConditionDisplayName(e.target.value)} /></label>
-          <label>Estado<select value={conditionStatus} onChange={(e) => setConditionStatus(e.target.value as HealthConditionStatus)}><option value="\"active\"">Activa</option><option value="\"resolved\"">Resuelta</option><option value="\"unknown\"">No especificado</option></select></label>
+          <label>Estado<select value={conditionStatus} onChange={(e) => setConditionStatus(e.target.value as HealthConditionStatus)}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></label>
           <label>Fecha de inicio (opcional)<input type="date" value={conditionOnsetDate} onChange={(e) => setConditionOnsetDate(e.target.value)} /></label>
           <button disabled={busy}>Registrar condición</button>
         </form>
         {conditions.length === 0 ? <div className="empty-state"><strong>No hay condiciones declaradas.</strong><span>Los registros que agregues aparecerán aquí.</span></div> : <div className="table-wrap"><table><thead><tr><th>Condición</th><th>Fecha de inicio</th><th>Origen</th><th>Estado registrado</th><th>Acción</th></tr></thead><tbody>
-          {conditions.map((item) => <tr key={item.id}><td><strong>{item.display_name}</strong><small className="table-subtext">{item.code}</small></td><td>{item.onset_date || 'No informada'}</td><td>{item.source === 'self_reported' ? 'Autodeclarada' : 'Atribuida a profesional'}</td><td><select aria-label={`Estado de ${item.display_name}`} value={conditionStatusDrafts[item.id] || item.status} onChange={(e) => setConditionStatusDrafts((current) => ({ ...current, [item.id]: e.target.value as HealthConditionStatus }))}><option value="\"active\"">Activa</option><option value="\"resolved\"">Resuelta</option><option value="\"unknown\"">No especificado</option></select></td><td><button type="button" className="secondary small-button" disabled={busy || (conditionStatusDrafts[item.id] || item.status) === item.status} onClick={() => void updateConditionStatus(item)}>Guardar</button></td></tr>)}
+          {conditions.map((item) => <tr key={item.id}><td><strong>{item.display_name}</strong><small className="table-subtext">{item.code}</small></td><td>{item.onset_date || 'No informada'}</td><td>{item.source === 'self_reported' ? 'Autodeclarada' : 'Atribuida a profesional'}</td><td><select aria-label={`Estado de ${item.display_name}`} value={conditionStatusDrafts[item.id] || item.status} onChange={(e) => setConditionStatusDrafts((current) => ({ ...current, [item.id]: e.target.value as HealthConditionStatus }))}><option value="active">Activa</option><option value="resolved">Resuelta</option><option value="unknown">No especificado</option></select></td><td><button type="button" className="secondary small-button" disabled={busy || (conditionStatusDrafts[item.id] || item.status) === item.status} onClick={() => void updateConditionStatus(item)}>Guardar</button></td></tr>)}
         </tbody></table></div>}
         <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente {isServerMode() ? 'en el servidor' : 'en el propio navegador'} al calcular.</p>
       </section>
@@ -558,5 +558,5 @@ function Feedback({ message, error }: { message: string; error: string }) {
 }
 
 function BooleanSelect({ label, value, onChange }: { label: string; value: 'yes' | 'no' | 'unknown'; onChange: (value: 'yes' | 'no' | 'unknown') => void }) {
-  return <label>{label}<select value={value} onChange={(e) => onChange(e.target.value as 'yes' | 'no' | 'unknown')}><option value="\"unknown\"">No informado</option><option value="\"yes\"">Sí</option><option value="\"no\"">No</option></select></label>;
+  return <label>{label}<select value={value} onChange={(e) => onChange(e.target.value as 'yes' | 'no' | 'unknown')}><option value="unknown">No informado</option><option value="yes">Sí</option><option value="no">No</option></select></label>;
 }
