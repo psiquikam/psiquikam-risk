@@ -262,7 +262,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
     {clientEligibilityNotes.length > 0 && <div className="score2-eligibility" role="status">
       <strong>Completa o revisa los requisitos del perfil</strong>
       <ul>{clientEligibilityNotes.map((note) => <li key={note}>{note}</li>)}</ul>
-      <a href="\"#profile\"">Ir al perfil cardiovascular</a>
+      <a href="#profile">Ir al perfil cardiovascular</a>
     </div>}
     {clinicalCautions.length > 0 && <div className="score2-eligibility" role="note">
       <strong>Precaución clínica relevante</strong>
@@ -285,7 +285,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
             </label>
             <label>Unidad
               <select disabled={Boolean(selectedTotal)} value={effectiveTotalUnit} onChange={(event) => setTotalUnit(event.target.value as 'mg/dL' | 'mmol/L')}>
-                <option value="\"mg/dL\"">mg/dL</option><option value="\"mmol/L\"">mmol/L</option>
+                <option value="mg/dL">mg/dL</option><option value="mmol/L">mmol/L</option>
               </select>
             </label>
           </div>
@@ -299,7 +299,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
             </label>
             <label>Unidad
               <select disabled={Boolean(selectedHdl)} value={effectiveHdlUnit} onChange={(event) => setHdlUnit(event.target.value as 'mg/dL' | 'mmol/L')}>
-                <option value="\"mg/dL\"">mg/dL</option><option value="\"mmol/L\"">mmol/L</option>
+                <option value="mg/dL">mg/dL</option><option value="mmol/L">mmol/L</option>
               </select>
             </label>
           </div>
@@ -309,9 +309,9 @@ export default function Score2PureCalculator({ profile, observations, events, co
       </div>
       <label className="score2-statin-field">¿Utiliza actualmente medicamentos del grupo de las estatinas?
         <select required value={statinUse} onChange={(event) => setStatinUse(event.target.value as 'yes' | 'no' | '')}>
-          <option value="\"\">Seleccione una respuesta</option>
-          <option value="\"no\"">No</option>
-          <option value="\"yes\"">Sí</option>
+          <option value="">Seleccione una respuesta</option>
+          <option value="no">No</option>
+          <option value="yes">Sí</option>
         </select>
       </label>
       <p className="muted small">Cada variable puede tomarse de una observación propia compatible o introducirse manualmente para esta evaluación. Al seleccionar una observación, {isServerMode() ? 'el servidor recupera' : 'la aplicación recupera'} su valor y unidad originales y conserva su identificador y fecha en la instantánea del cálculo.</p>

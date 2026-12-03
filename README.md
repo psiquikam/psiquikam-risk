@@ -93,7 +93,7 @@ En Git Bash de Windows, para comandos `docker compose run` que incluyan rutas ab
 1. Crear una cuenta con correo de prueba y contraseña de al menos 12 caracteres.
 2. Abrir Mailpit, confirmar la dirección y regresar a la aplicación para iniciar sesión.
 3. Aceptar el consentimiento únicamente para el expediente de demostración.
-4. Registrar un perfil sintético elegible: país CO, edad de 40 a 69 años, sexo femenino o masculino para referencia, hipertensión primaria, ausencia declarada de diabetes, estado de tabaquimiento conocido y sin eventos cardiovasculares previos.
+4. Registrar un perfil sintético elegible: país CO, edad de 40 a 69 años, sexo femenino o masculino para referencia, hipertensión primaria, ausencia declarada de diabetes, estado de tabaquismo conocido y sin eventos cardiovasculares previos.
 5. Registrar presión sistólica, colesterol total y HDL con sus unidades y fechas.
 6. Ejecutar la estimación, revisar las limitaciones, consultar el resultado guardado y el historial.
 7. Recargar la página para comprobar que el resultado se recupera desde PostgreSQL; descargar CSV o imprimir/guardar el informe como PDF.
