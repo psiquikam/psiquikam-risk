@@ -1,80 +1,78 @@
 # Versión alterna con servidor — despliegue sin costo
 
-**Qué es esta guía.** La publicación predeterminada de Psiquikam Risk funciona en modo local (todo en el navegador). Esta guía describe cómo levantar la **versión alterna con base de datos y servidor**: la misma base de código, construida con `VITE_API_MODE=server`, donde la cuenta y el expediente se procesan en la API Flask y persisten en PostgreSQL. El resultado es multi-dispositivo: el mismo correo y contraseña funcionan desde cualquier navegador.
+**Qué es esta guía.** La publicación predeterminada de Psiquikam Risk funciona en modo local (todo en el navegador, sin envío de datos). Esta guía describe cómo activar la **versión alterna con base de datos y servidor**: el mismo despliegue de Vercel, con la cuenta, el expediente y los cálculos procesados en la API serverless de la propia publicación y persistidos en PostgreSQL. El resultado es multi-dispositivo: el mismo correo y contraseña funcionan desde cualquier navegador.
 
-**Postura de liberación.** Igual que la preproducción de `preproduction-render-neon-vercel.md`: `APP_ENV=development`, gates de producción cerrados. Es un entorno de evaluación personal sin responsable institucional aprobado; los datos que registres son reales y persistentes en la base de datos, y su protección depende de ti (operador) y de los proveedores. No activar `APP_ENV=production` sin cerrar `production-release-gates.md`.
+**Todo sucede dentro del despliegue de Vercel**: no hay que levantar ni mantener un backend separado. La API (cuentas, expediente, validación y cálculo SCORE2-PURE) vive en la función `frontend/api/[...path].js` (código en `frontend/server/`), y la base de datos es PostgreSQL administrado en el nivel gratuito de Neon. La activación es una sola variable de entorno y **es reversible**: sin ella, la publicación vuelve al modo 100% local sin romperse nunca.
+
+**Postura de liberación.** Entorno de evaluación personal sin responsable institucional aprobado: los datos que registres son reales y persistentes en la base de datos, y su protección depende de ti (operador) y de los proveedores. No registres datos de salud de terceros.
 
 ## 1. Arquitectura (todo en niveles gratuitos)
 
 | Componente | Servicio gratuito | Función |
 |---|---|---|
-| Frontend PWA + gateway API | Vercel (Hobby) | React/Vite en `frontend/`; la función `frontend/api/[...path].js` reenvía `/api/*` al backend por HTTPS con el secreto de servicio |
-| API Flask | Render (Free, Docker) | `render.yaml` define el servicio `psiquikam-risk-api-preprod`; migraciones Alembic en `entrypoint.sh` |
-| PostgreSQL | Neon (Free) | Base `neondb` con roles `psiquikam_app` (RLS) y `psiquikam_migrator` |
-| Redis | Opcional — Upstash (Free) o nada | Solo para Flask-Limiter; sin `REDIS_URL` el backend usa `memory://` (límites por instancia, suficiente para uso personal) |
-| Correo transaccional | Brevo (Free) u otro SMTP | Verificación de cuenta y restablecimiento de contraseña |
+| Frontend PWA + API serverless | Vercel (Hobby) | React/Vite en `frontend/`; la función `frontend/api/[...path].js` sirve `/api/*` con `frontend/server/router.js`: cuentas, expediente, consentimientos, validación y cálculo SCORE2 |
+| PostgreSQL | Neon (Free) | Base `neondb`; el esquema se auto-migra en el arranque de cada instancia (`CREATE TABLE IF NOT EXISTS`), sin migraciones manuales |
 
-Limitaciones esperadas de los niveles gratuitos (verifica los límites vigentes de cada proveedor): el servicio web de Render se suspende tras ~15 min sin tráfico (el primer acceso posterior tarda ~30-60 s en despertar); Neon suspende el cómputo inactivo (primer consulta ~1-5 s); no hay respaldos automáticos en todos los niveles — exporta periódicamente con `pg_dump` si los datos importan.
+Limitaciones esperadas de los niveles gratuitos (verifica los límites vigentes de cada proveedor): Neon suspende el cómputo inactivo (la primera consulta tras una pausa tarda ~1-5 s); sin SMTP no hay verificación por correo (ver §5); no hay respaldo automático — exporta periódicamente con `pg_dump` si los datos importan.
 
 ## 2. Preparar la base de datos (Neon)
 
-1. Crea un proyecto Neon (plan Free) con una base vacía. Región cercana a Ohio (AWS US East) para minimizar la latencia con Render.
-2. Sigue la sección 4 de `preproduction-render-neon-vercel.md`: ejecuta `database/neon-roles.sql` una sola vez y copia las dos cadenas de conexión (pooled con `psiquikam_app` → `DATABASE_URL`; directa con `psiquikam_migrator` → `MIGRATOR_DATABASE_URL`), cambiando el esquema a `postgresql+psycopg://`.
+1. Crea una cuenta en [neon.tech](https://neon.tech) (plan Free) y un proyecto con una base vacía (región cercana a la de tu despliegue de Vercel para minimizar la latencia).
+2. En **Dashboard → Connection Details**, elige el **connection string pooled** (el host contiene `-pooler`) con el usuario por defecto y copia la cadena. Debe verse así (con `?sslmode=require`):
+   `postgresql://usuario:contraseña@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`
 
-## 3. Levantar la API (Render)
+El plan Free incluye 0,5 GB de almacenamiento y suspensión de cómputo inactivo: suficiente para evaluación personal prolongada.
 
-1. En Render, crea un **Blueprint** desde el repositorio. `render.yaml` ya está adaptado: plan **free**, rama **main**, `healthCheckPath=/health/ready` y migraciones en `entrypoint.sh` (los servicios gratuitos no soportan `preDeployCommand`).
-2. Completa los secretos `sync:false`:
+## 3. Activar el modo servidor (Vercel)
 
-| Variable | Valor |
-|---|---|
-| `DATABASE_URL` | Neon pooled con rol `psiquikam_app` |
-| `MIGRATOR_DATABASE_URL` | Neon directa con rol `psiquikam_migrator` |
-| `REDIS_URL` | (opcional) Upstash TCP `rediss://…` o dejar vacío para `memory://` |
-| `PROXY_SHARED_SECRET` | Aleatorio de 48+ caracteres URL-safe (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) |
-| `PUBLIC_BASE_URL` | El dominio HTTPS del frontend en modo servidor (paso 4) — los enlaces de verificación y restablecimiento llegan ahí |
-| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_FROM` | SMTP de Brevo (Free) u otro proveedor; `MAIL_PORT=587`, `MAIL_USE_TLS=true` |
+1. En tu proyecto de Vercel: **Settings → Environment Variables → Add**.
+   - Name: `DATABASE_URL`
+   - Value: la cadena pooled de Neon (del paso anterior)
+   - Environments: **Production** (y Preview si quieres probarlo antes)
+2. **Deployments → ⋯ → Redeploy** (sin la variable, el despliegue actual ya sirve el código nuevo en modo local; con ella, el redeploy arranca en modo servidor).
+3. Verifica: `GET https://<tu-app>/api/config` → `{"mode":"server",...}`. Sin la variable responde `{"mode":"local"}`.
 
-`APP_SECRET_KEY` y `JWT_SECRET_KEY` se generan automáticamente. Mantén `APP_ENV=development`, `ALLOW_SYNTHETIC_HEALTH_DATA=true` y los gates en `false`.
+## 4. Pruebas de aceptación
 
-3. Anota el origen del servicio, p. ej. `https://psiquikam-risk-api-preprod.onrender.com`.
+1. `GET /api/config` → `mode: server`.
+2. `GET /api/v1/auth/privacy-notice` → aviso de cuenta `SERVER-ACCOUNT-1.0.0` con SHA-256; `GET /api/v1/notices/health-data` → `SERVER-HEALTH-1.0.0`.
+3. Registro desde la publicación: la cuenta nace activa (no se requiere verificación por correo).
+4. Inicio de sesión, consentimiento de salud, perfil, observaciones, condiciones, antecedentes y cálculo SCORE2 funcionan; **recarga y segundo dispositivo** conservan el expediente (persistencia en PostgreSQL).
+5. El cálculo usa observaciones propias cuando las seleccionas: el valor se resuelve en el servidor desde el expediente, nunca desde el navegador.
+6. «Eliminar cuenta y datos» borra del servidor la cuenta y todo el expediente (transacción completa).
+7. Restablecimiento de contraseña: la aplicación entrega el enlace de un solo uso (60 minutos) y revoca todas las sesiones.
 
-## 4. Publicar el frontend en modo servidor (Vercel)
-
-Recomendado: **proyecto Vercel separado** para la versión alterna, de modo que la publicación local siga disponible en su URL actual.
-
-1. En Vercel, **Add New → Project** e importa el mismo repositorio. Root Directory: `frontend`; Framework: Vite; Build: `npm run build`; Output: `dist`; Node 22.
-2. Variables de entorno (Production y Preview):
-   - `VITE_API_MODE` = `server`
-   - `BACKEND_ORIGIN` = `https://<tu-servicio>.onrender.com` (sin `/` final)
-   - `PSIQUIKAM_BACKEND_PROXY_SECRET` = el mismo valor de `PROXY_SHARED_SECRET` (secreto de servidor; sin prefijo `VITE_`)
-3. Despliega y anota el dominio (p. ej. `https://psiquikam-risk-server.vercel.app`); ese es el `PUBLIC_BASE_URL` de Render.
-4. Si en cambio prefieres convertir el proyecto existente: añade esas tres variables al proyecto actual y redespliega; la URL actual pasará a modo servidor y dejará de usar IndexedDB (los expedientes locales de los navegadores ya registrados no se migran automáticamente).
-
-## 5. Pruebas de aceptación
-
-1. `GET https://<render>/health/ready` → 200 (tras el primer arranque o despertar).
-2. `GET https://<render>/api/v1/auth/privacy-notice` directo, sin secreto gateway → 404.
-3. `GET https://<vercel-servidor>/api/v1/auth/privacy-notice` → aviso vigente de la publicación.
-4. Registro desde el frontend servidor: llega el correo de verificación, el enlace abre `/verify-email#token=…` y verifica la cuenta.
-5. Inicio de sesión, consentimiento de salud, perfil, observaciones y cálculo funcionan; **recarga y segundo dispositivo** conservan el expediente (persistencia en PostgreSQL).
-6. «Eliminar cuenta y datos» borra del servidor la cuenta y todo el expediente (endpoint `DELETE /api/v1/me/account`, cubierto por `backend/tests/test_api_account_deletion.py`).
-7. Restablecimiento de contraseña por correo completo.
-
-## 6. Operación y retorno al modo local
-
-- Actualizaciones: el Blueprint de Render tiene `autoDeployTrigger: off`; despliega manualmente desde el dashboard tras cada cambio que quieras probar. Vercel redespliega automáticamente en cada push a la rama configurada.
-- Respaldos: programa `pg_dump` de la base Neon si los datos son valiosos.
-- **Rollback:** elimina `VITE_API_MODE` (o ponlo a `local`) en Vercel y redespliega — la publicación vuelve al modo 100% local sin tocar la base de datos. Los datos del servidor permanecen en PostgreSQL hasta que los elimines desde la aplicación o con SQL.
-
-## 7. Diferencias funcionales frente al modo local
+## 5. Diferencias funcionales frente al modo local
 
 | Aspecto | Modo local (predeterminado) | Modo servidor (alterno) |
 |---|---|---|
 | Almacenamiento | IndexedDB del navegador | PostgreSQL (Neon) |
 | Multi-dispositivo | No | Sí, con correo y contraseña |
-| Verificación de cuenta | No requiere correo | Enlace de un solo uso por SMTP |
-| Restablecimiento | Enlace generado en el navegador | Enlace enviado al correo |
+| Verificación de cuenta | No requiere correo | No requiere correo (sin SMTP en el nivel gratuito) |
+| Restablecimiento | Enlace generado en el navegador | Enlace de un solo uso entregado en la respuesta (60 min) |
 | Exportación | CSV + JSON del expediente | CSV de observaciones |
-| Aviso de datos | Embebido (`LOCAL-ACCOUNT-1.0.0`, aprobado) | Servido por la API con la versión configurada en Render |
-| Sin costo y sin servidor | Total | Depende de los niveles gratuitos de Vercel/Render/Neon/SMTP |
+| Avisos de datos | Embebidos (`LOCAL-ACCOUNT-1.0.0`, `LOCAL-HEALTH-1.0.0`) | Servidos por la API (`SERVER-ACCOUNT-1.0.0`, `SERVER-HEALTH-1.0.0`) |
+| Calculadora abierta | 100% local, sin envío de datos | Igual: 100% local, sin envío de datos |
+
+Seguridad del modo servidor: contraseñas con hash scrypt (parámetros de la guía OWASP, comparación en tiempo constante y retraso uniforme frente a correos inexistentes), sesiones con tokens opacos de 256 bits guardados solo como SHA-256 (ventana renovable de 14 días, revocación al cerrar sesión o restablecer), doble comprobación CSRF en las escrituras, cookie de refresco `HttpOnly` limitada a `/api/v1/auth`, HTTPS/TLS en todo el canal, aislamiento por cuenta aplicado en la capa de acceso (toda consulta filtra por titular) y auditoría de acciones sin copiar valores clínicos. Sin limitación de tasa distribuida (nivel gratuito) — es un entorno de evaluación personal.
+
+## 6. Operación y retorno al modo local
+
+- Actualizaciones: cada push a `main` redespliega automáticamente; la variable persiste entre despliegues.
+- Respaldos: programa `pg_dump` de la base Neon si los datos son valiosos.
+- **Rollback:** elimina `DATABASE_URL` en Vercel y redespliega — la publicación vuelve al modo 100% local (la API responde 503 y `/api/config` informa `local`; la interfaz ni siquiera la consume). Los datos del servidor permanecen en PostgreSQL hasta que los elimines con la propia aplicación (reactivando el modo) o con SQL.
+
+## 7. Pruebas automatizadas de la API
+
+El código de la API se prueba sin red ni PostgreSQL instalado, sobre pg-mem (el mismo router que despliega Vercel):
+
+```bash
+cd frontend
+npm install
+node server/test/e2e.mjs          # 84 comprobaciones: SCORE2 dorado + flujo completo + seguridad
+node server/test/entry-smoke.mjs  # Selección de arquitectura (local / proxy / base de datos)
+```
+
+## 8. Alternativa heredada: backend Flask propio
+
+Si prefieres un backend Flask completo (Verificación por correo con SMTP, limitación de tasa con Redis, migraciones Alembic), el gateway mantiene el modo proxy: define `BACKEND_ORIGIN` y `PSIQUIKAM_BACKEND_PROXY_SECRET` en Vercel y sigue `preproduction-render-neon-vercel.md` (Render Free + Neon). Esa ruta requiere mantener el servicio de Render despierto; la ruta serverless de esta guía no.
