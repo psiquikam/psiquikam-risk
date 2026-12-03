@@ -6,11 +6,11 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, current_app, g, jsonify, request
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from ..domain.validation import CONDITION_CODES, EVENT_TYPES, calculate_age, calculate_care_route, validate_observation, validate_profile
 from ..domain.score2_pure import MODEL_CODE, MODEL_VERSION, Score2InputError, calculate_score2_pure
-from ..models import CardiovascularEvent, ConsentEvent, HealthCondition, Observation, RiskCalculation, User, UserProfile
+from ..models import AuditEvent, AuthSession, CardiovascularEvent, ConsentEvent, EmailActionToken, HealthCondition, Observation, RiskCalculation, User, UserProfile
 from ..notices import health_data_notice
 from ..services import record_audit
 from .common import api_error, get_json_object, require_auth
@@ -65,7 +65,7 @@ def _score2_eligibility(profile: UserProfile | None, user_id: uuid.UUID):
         return None, api_error(422, "score2_secondary_prevention_not_supported", "SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos")
 
     excluded_conditions = {
-        "coronary_artery_disease", "peripheral_arterial_disease",
+        "coronary_artery_disease", "peripheral_artery_disease",
         "diabetes_type_1", "diabetes_type_2",
     }
     prior_condition = g.db.scalar(
@@ -653,3 +653,31 @@ def list_risk_calculations():
         .limit(50)
     ).all()
     return jsonify(items=[_risk_calculation_json(row) for row in rows]), 200
+
+
+@me_bp.delete("/account")
+@require_auth
+def delete_account():
+    """Derecho de supresión: elimina del servidor la cuenta y todo el expediente.
+
+    Replica la garantía del modo local: perfil, observaciones, condiciones,
+    antecedentes, cálculos, consentimientos, tokens de acción, sesiones,
+    auditoría y la propia cuenta. La operación es irreversible y no deja copia
+    asociada al usuario en ninguna tabla de la base de datos.
+    """
+    user_id = g.current_user.id
+    for model in (
+        UserProfile,
+        Observation,
+        HealthCondition,
+        CardiovascularEvent,
+        RiskCalculation,
+        ConsentEvent,
+        AuditEvent,
+        EmailActionToken,
+        AuthSession,
+    ):
+        g.db.execute(delete(model).where(model.user_id == user_id))
+    g.db.delete(g.current_user)
+    g.db.commit()
+    return jsonify(message="La cuenta y todos los datos asociados fueron eliminados del servidor."), 200

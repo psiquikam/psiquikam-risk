@@ -1,23 +1,34 @@
 /**
  * Superficie pública de la API de Psiquikam Risk.
  *
- * La implementación es íntegramente LOCAL: cuentas, expediente y cálculos se
- * procesan y persisten en este navegador (IndexedDB + Web Crypto), sin
- * peticiones de red. No existe servidor de aplicaciones ni de base de datos;
- * los datos no salen del dispositivo.
+ * La aplicación publica dos arquitecturas intercambiables en tiempo de build:
  *
- * Los tipos y firmas se mantienen idénticos a los del cliente HTTP original
- * para que los componentes no dependan de la arquitectura de persistencia.
- * La implementación vive en ./local/localApi.ts; el modelo de datos, en
- * ./local/db.ts; la criptografía de contraseñas y sesiones, en ./local/crypto.ts.
+ * - **Modo local (predeterminado):** cuentas, expediente y cálculos se
+ *   procesan y persisten en este navegador (IndexedDB + Web Crypto), sin
+ *   peticiones de red. Implementación en `./local/localApi.ts`.
+ * - **Modo servidor (versión alterna):** se activa definiendo la variable de
+ *   build `VITE_API_MODE=server`; la cuenta, el expediente y los cálculos se
+ *   procesan en la API Flask y persisten en PostgreSQL. Implementación en
+ *   `./serverApi.ts`, consume rutas relativas del mismo origen a través del
+ *   gateway `api/[...path].js`.
+ *
+ * Los tipos y firmas de ambas implementaciones son idénticos, de modo que los
+ * componentes no dependen de la arquitectura de persistencia. Las anotaciones
+ * de tipo de esta superficie verifican esa igualdad en compilación.
  */
-export {
-  api,
-  riskApi,
-  getAccessToken,
-  setAccessToken,
-  refreshSession,
-} from './local/localApi';
+import * as localApi from './local/localApi';
+import * as serverApi from './serverApi';
+
+const serverMode = import.meta.env.VITE_API_MODE === 'server';
+
+export const api: typeof localApi.api = serverMode ? serverApi.api : localApi.api;
+export const riskApi: typeof localApi.riskApi = serverMode ? serverApi.riskApi : localApi.riskApi;
+export const getAccessToken: typeof localApi.getAccessToken = serverMode ? serverApi.getAccessToken : localApi.getAccessToken;
+export const setAccessToken: typeof localApi.setAccessToken = serverMode ? serverApi.setAccessToken : localApi.setAccessToken;
+export const refreshSession: typeof localApi.refreshSession = serverMode ? serverApi.refreshSession : localApi.refreshSession;
+
+/** Indica si esta build consume la API del servidor (versión alterna). */
+export const isServerMode: boolean = serverMode;
 
 export type {
   ApiError,

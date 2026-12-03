@@ -33,13 +33,13 @@ El propio backend bloquea `APP_ENV=production` mientras falte cualquiera de las 
 
 ## 3. Repositorio privado requerido
 
-Render Blueprints y Vercel Git Integration necesitan poder leer el repositorio Git remoto. La conexión GitHub disponible en esta sesión no encontró un repositorio accesible `psiquikam/psiquikam-risk`, así que la publicación del código debe hacerse desde tu equipo, con GitHub CLI autenticado.
+Render Blueprints y Vercel Git Integration necesitan poder leer el repositorio Git remoto. El repositorio `psiquikam/psiquikam-risk` ya está publicado en GitHub y conectado a Vercel; si aún no conectas Render, autoriza el acceso al mismo repositorio desde el dashboard de Render. La versión alterna con despliegue gratuito (Vercel + Render Free + Neon) se describe en `alternativa-servidor-gratuito.md`, que reutiliza los pasos de Neon de la sección 4.
 
-Antes de publicar:
+Antes de desplegar:
 
 1. Verifica que `git status` no muestre `.env`, `.env.migrate`, `.env.test`, `.env.test.migrate`, tokens, contraseñas, dumps, archivos de pacientes ni respaldos.
 2. Comprueba que `.gitignore` excluya secretos y artefactos locales.
-3. Publica el código en un repositorio **privado** y usa la rama `main` como rama de despliegue.
+3. Usa la rama `main` como rama de despliegue.
 4. No incluyas ningún `.patch`, archivo `.sha256`, bundle de entrega, base de datos, `node_modules` ni carpeta `.vercel`.
 
 No cambies la visibilidad del repositorio a público.

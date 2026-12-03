@@ -10,7 +10,7 @@ services:
     # Render Free: USD 0/month. This service is for synthetic-data preproduction only.
     plan: free
     region: ohio
-    branch: feat/user-data-isolation
+    branch: main
     autoDeployTrigger: "off"
     healthCheckPath: /health/ready
     # Free web services do not support preDeployCommand. Migrations run in entrypoint.sh.

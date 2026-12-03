@@ -4,11 +4,12 @@
 
 Versión de trabajo: **0.7.0-dev**. La aplicación publicada funciona sin servidor: cuentas, expediente y cálculos se procesan y persisten en el propio navegador (IndexedDB + Web Crypto), sin envío de datos. El repositorio incluye además una API Flask con PostgreSQL para autohospedaje con Docker Compose.
 
-> **Uso informativo y educativo.** No es un dispositivo médico, no diagnostica, no prescribe tratamientos ni sustituye la valoración de un profesional de la salud. Los avisos de tratamiento de datos describen el funcionamiento exclusivamente local de la aplicación.
+> **Uso informativo y educativo.** No es un dispositivo médico, no diagnostica, no prescribe tratamientos ni sustituye la valoración de un profesional de la salud. Los avisos de tratamiento de datos describen el funcionamiento de datos de la publicación: exclusivamente local en el modo predeterminado, o con servidor y base de datos en la versión alterna.
 
 ## Qué funciona en esta versión
 
 - **Cuentas y expediente completamente locales**: registro con declaración de mayoría de edad y aviso de tratamiento de datos embebido (versión y SHA-256), inicio/cierre de sesión y restablecimiento de contraseña con token de un solo uso de 60 minutos. La contraseña se guarda solo como hash PBKDF2-SHA256 (sal de 128 bits, 210.000 iteraciones); la sesión usa token de 256 bits con ventana renovable de 14 días.
+- **Versión alterna con servidor y base de datos (opcional)**: la misma base de código puede construirse en modo servidor (`VITE_API_MODE=server`): cuentas y expediente en PostgreSQL a través de la API Flask, con acceso multi-dispositivo, verificación por correo y supresión completa desde la aplicación (`DELETE /api/v1/me/account`, cubierto por pruebas). Guía de despliegue sin costo en [`docs/deployment/alternativa-servidor-gratuito.md`](docs/deployment/alternativa-servidor-gratuito.md).
 - **Persistencia de memoria**: la cuenta, el perfil, las observaciones, las condiciones, los antecedentes, los consentimientos y el historial de cálculos se guardan en la base de datos IndexedDB del navegador (esquema versionado con diez almacenes) y sobreviven a recargas y cierres. Todo el expediente se puede eliminar desde la aplicación.
 - Consentimiento explícito y separado para el expediente de datos de salud, con retiro que suspende el acceso, y registro versionado de cada aceptación.
 - Perfil cardiovascular declarado: fecha de nacimiento, sexo de referencia, país, tabaquismo, hipertensión y tipo de hipertensión, diabetes y enfermedad renal crónica.
@@ -35,7 +36,7 @@ El motor no produce diagnósticos, categorías terapéuticas ni recomendaciones 
 
 ## Arquitectura
 
-- `frontend/`: React 19, TypeScript, Vite y PWA. La aplicación publicada funciona **sin servidor**: la capa de datos vive en `src/local/` (IndexedDB versionado en `db.ts`, criptografía en `crypto.ts`, avisos embebidos en `notices.ts`, SCORE2 en `score2.ts` y la API local con aislamiento por cuenta en `localApi.ts`); `src/api.ts` expone la superficie pública. Los textos legales compartidos están en `src/legal/content.ts`.
+- `frontend/`: React 19, TypeScript, Vite y PWA. La aplicación publicada funciona **sin servidor**: la capa de datos vive en `src/local/` (IndexedDB versionado en `db.ts`, criptografía en `crypto.ts`, avisos embebidos en `notices.ts`, SCORE2 en `score2.ts` y la API local con aislamiento por cuenta en `localApi.ts`); `src/api.ts` expone la superficie pública y selecciona en build la implementación local o, con `VITE_API_MODE=server`, el cliente HTTP `src/serverApi.ts` a través del gateway `api/[...path].js`. Los textos legales compartidos están en `src/legal/content.ts` (con política específica para cada modo).
 - `backend/`: Flask, SQLAlchemy 2, Alembic, Argon2id, JWT de acceso y refresh tokens opacos rotatorios. Se mantiene para autohospedaje con Docker Compose; el despliegue público no lo utiliza.
 - `database/`: inicialización/reconciliación de roles PostgreSQL (autohospedaje).
 - `docs/`: arquitectura, SRS, seguridad, decisiones clínicas, notas de versión y guía de demostración.
@@ -109,4 +110,4 @@ Esta es una versión **0.6.0-dev para demostración técnica con datos sintétic
 
 ## Despliegue remoto
 
-La configuración actual preparada en `render.yaml` y `frontend/vercel.json` corresponde a **preproducción privada con datos sintéticos**, no a producción asistencial. Sigue `docs/deployment/preproduction-render-neon-vercel.md`. La liberación de producción real permanece bloqueada hasta cerrar los gates de `docs/deployment/production-release-gates.md`.
+La configuración actual preparada en `render.yaml` y `frontend/vercel.json` corresponde a **preproducción privada con datos sintéticos**, no a producción asistencial. Sigue `docs/deployment/preproduction-render-neon-vercel.md`. La versión alterna con servidor y base de datos (Vercel + Render Free + Neon, sin costo) se describe en `docs/deployment/alternativa-servidor-gratuito.md`. La liberación de producción real permanece bloqueada hasta cerrar los gates de `docs/deployment/production-release-gates.md`.
