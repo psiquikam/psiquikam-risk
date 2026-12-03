@@ -1,4 +1,4 @@
-const CACHE_NAME = 'psiquikam-risk-shell-v4-local-0-7-0';
+const CACHE_NAME = 'psiquikam-risk-shell-v5-0-7-0';
 const CACHE_PREFIX = 'psiquikam-risk-shell-';
 const SHELL_FILES = [
   '/',
