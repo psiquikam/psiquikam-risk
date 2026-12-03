@@ -1,4 +1,28 @@
+/**
+ * Función serverless de la API de Psiquikam Risk (gateway único /api/*).
+ *
+ * Tres arquitecturas seleccionadas por variables de entorno, en orden:
+ *
+ * 1. **Modo servidor con base de datos (versión alterna, recomendada):** con
+ *    `DATABASE_URL` (PostgreSQL administrado, p. ej. Neon gratuito) la función
+ *    sirve la API completa sin ningún otro servidor: cuentas (scrypt +
+ *    tokens opacos), expediente con consentimiento explícito, validación de
+ *    dominio y cálculo SCORE2-PURE. El esquema se auto-migra en el arranque.
+ *    Implementación en ../server/router.js.
+ *
+ * 2. **Proxy a backend Flask propio (heredado):** con `BACKEND_ORIGIN` +
+ *    `PSIQUIKAM_BACKEND_PROXY_SECRET` las solicitudes /api/v1/* se reenvían
+ *    al backend (Render u otro host) con un secreto de servicio que nunca
+ *    llega al navegador. Ver docs/deployment/preproduction-render-neon-vercel.md.
+ *
+ * 3. **Modo local (predeterminado):** sin base de datos ni backend, `/api/config`
+ *    informa `{ mode: 'local' }` y la aplicación funciona íntegramente en el
+ *    navegador (IndexedDB + Web Crypto); el resto de rutas responde 503.
+ */
+
 import https from 'node:https';
+import pg from 'pg';
+import { createRequestHandler } from '../server/router.js';
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -12,15 +36,39 @@ const HOP_BY_HOP_HEADERS = new Set([
   'host',
 ]);
 
-function respondError(res, statusCode, message) {
-  if (res.headersSent) return res.end();
+function respondJson(res, statusCode, payload) {
+  if (res.headersSent) { res.end(); return; }
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify({ error: { code: 'upstream_unavailable', message } }));
+  res.end(JSON.stringify(payload));
 }
 
-export default async function handler(req, res) {
+function respondError(res, statusCode, message) {
+  respondJson(res, statusCode, { error: { code: 'upstream_unavailable', message } });
+}
+
+// ─── Arquitectura 1: API serverless propia con PostgreSQL ───────────────
+
+let serverlessHandler = null;
+
+function getServerlessHandler() {
+  if (!serverlessHandler) {
+    const connectionString = process.env.DATABASE_URL;
+    const pool = new pg.Pool({
+      connectionString,
+      max: 5, // Neon gratuito: pool reducido y caducidad para el autosuspend.
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 15000,
+    });
+    serverlessHandler = createRequestHandler({ pool, publicBaseUrl: process.env.PUBLIC_BASE_URL });
+  }
+  return serverlessHandler;
+}
+
+// ─── Arquitectura 2: proxy heredado a backend Flask propio ───────────────
+
+async function proxyToBackend(req, res) {
   const backendOrigin = process.env.BACKEND_ORIGIN;
   const proxySecret = process.env.PSIQUIKAM_BACKEND_PROXY_SECRET;
 
@@ -91,4 +139,41 @@ export default async function handler(req, res) {
 
   if (body && body.length) upstream.write(body);
   upstream.end();
+}
+
+// ─── Selección de arquitectura ───────────────────────────────────────────
+
+export default async function handler(req, res) {
+  let pathname = '/api/';
+  try {
+    pathname = new URL(req.url || '/api/', 'https://psiquikam-risk.vercel.app').pathname;
+  } catch {
+    pathname = '/api/';
+  }
+
+  // 1. Base de datos configurada: API serverless completa.
+  if (process.env.DATABASE_URL) {
+    return getServerlessHandler()(req, res);
+  }
+
+  // 2. Backend Flask propio: proxy heredado para /api/v1/*.
+  if (process.env.BACKEND_ORIGIN && process.env.PSIQUIKAM_BACKEND_PROXY_SECRET) {
+    if (pathname === '/api/config') {
+      // El backend Flask no expone /api/config; se responde en el borde.
+      return respondJson(res, 200, { mode: 'server', app: 'psiquikam-risk', api: 'proxy' });
+    }
+    if (pathname.startsWith('/api/')) return proxyToBackend(req, res);
+    return respondError(res, 404, 'Recurso no encontrado');
+  }
+
+  // 3. Sin base de datos ni backend: modo local en el navegador.
+  if (pathname === '/api/config') {
+    return respondJson(res, 200, { mode: 'local', app: 'psiquikam-risk' });
+  }
+  return respondJson(res, 503, {
+    error: {
+      code: 'api_not_configured',
+      message: 'La API con base de datos no está activa en este despliegue (falta configurar DATABASE_URL). La aplicación funciona íntegramente en modo local en el navegador.',
+    },
+  });
 }

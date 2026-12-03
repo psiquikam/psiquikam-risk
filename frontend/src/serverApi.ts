@@ -1,11 +1,10 @@
 /**
  * Cliente HTTP del modo servidor (versión alterna de Psiquikam Risk).
  *
- * Se activa exclusivamente cuando la build define VITE_API_MODE=server: la
- * cuenta, el expediente y los cálculos se procesan en la API Flask y se
- * persisten en PostgreSQL. Todas las solicitudes usan rutas relativas del
- * mismo origen; el gateway `api/[...path].js` las reenvía al backend con un
- * secreto de servicio que nunca llega al navegador.
+ * Se activa en tiempo de ejecución cuando `/api/config` responde
+ * `{ mode: 'server' }` (ver `./api.ts`): la cuenta, el expediente y los
+ * cálculos se procesan en la API serverless del mismo origen y se persisten
+ * en PostgreSQL. Todas las solicitudes usan rutas relativas del mismo origen.
  *
  * Los tipos y firmas son idénticos a los del modo local (`./local/localApi`)
  * para que los componentes no dependan de la arquitectura de persistencia.
@@ -111,7 +110,7 @@ export const api = {
   seedDemoWorkspace: () => request<{ message: string; demo_pack: string; profile_created: boolean; observations_created: number; conditions_created: number; cardiovascular_events_created: number }>('/api/v1/me/demo-data/seed', { method: 'POST', body: '{}' }),
   addCondition: (payload: HealthConditionInput) => request<void>('/api/v1/me/conditions', { method: 'POST', body: JSON.stringify(payload) }),
   updateConditionStatus: (id: string, status: HealthConditionStatus) => request<void>(`/api/v1/me/conditions/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-  requestPasswordReset: (email: string) => request<{ message: string }>('/api/v1/auth/request-password-reset', { method: 'POST', body: JSON.stringify({ email }) }, false),
+  requestPasswordReset: (email: string) => request<{ message: string; reset_url?: string }>('/api/v1/auth/request-password-reset', { method: 'POST', body: JSON.stringify({ email }) }, false),
   resetPassword: (token: string, new_password: string) => request<{ message: string }>('/api/v1/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, new_password }) }, false),
   /** Derecho de supresión: elimina del servidor la cuenta y todo el expediente. */
   deleteAccount: () => request<{ message: string }>('/api/v1/me/account', { method: 'DELETE' }),
@@ -128,3 +127,22 @@ export const riskApi = {
     }),
   riskHistory: () => request<{ items: RiskCalculation[] }>('/api/v1/me/risk-calculations'),
 };
+
+export type EmbeddedNotice = {
+  version: string;
+  text: string;
+  sha256: string;
+  approved_for_production: boolean;
+};
+
+/**
+ * Avisos de tratamiento de datos vigentes en el servidor, para el modo
+ * servidor (el PolicyModal los muestra en lugar de los embebidos locales).
+ */
+export async function fetchServerNotices(): Promise<{ account: EmbeddedNotice; health: EmbeddedNotice }> {
+  const [account, health] = await Promise.all([
+    request<EmbeddedNotice>('/api/v1/auth/privacy-notice', {}, false),
+    request<EmbeddedNotice>('/api/v1/notices/health-data', {}, false),
+  ]);
+  return { account, health };
+}

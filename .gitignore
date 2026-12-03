@@ -33,6 +33,9 @@ Thumbs.db
 *.sha256.txt
 *.bundle
 
+# Golden cases: generated locally (407 KB), never published (by design)
+scripts/domain-validation/golden_cases.json
+
 # Runtime data
 storage/
 postgres-data/

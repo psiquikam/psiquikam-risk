@@ -41,11 +41,11 @@ export const PRIVACY_POLICY_TEXT = `POLÍTICA DE PRIVACIDAD Y TRATAMIENTO DE DAT
 
 export const PRIVACY_POLICY_SERVER_TEXT = `POLÍTICA DE PRIVACIDAD Y TRATAMIENTO DE DATOS (MODO SERVIDOR — VERSIÓN ALTERNA)
 
-1. Principio arquitectónico. Esta publicación funciona con servidor: la cuenta, el expediente cardiovascular y los cálculos se procesan en la API de la aplicación y se almacenan en una base de datos PostgreSQL administrada. Las comunicaciones entre tu navegador y la API viajan cifradas por HTTPS/TLS a través de un gateway que añade un secreto de servicio que nunca llega a tu navegador. La calculadora abierta sigue ejecutándose íntegramente en tu navegador y no envía datos.
+1. Principio arquitectónico. Esta publicación funciona con servidor: la cuenta, el expediente cardiovascular y los cálculos se procesan en la API de la aplicación (funciones serverless del mismo despliegue) y se almacenan en una base de datos PostgreSQL administrada. Las comunicaciones entre tu navegador y la API viajan cifradas por HTTPS/TLS. La calculadora abierta sigue ejecutándose íntegramente en tu navegador y no envía datos.
 
 2. Responsable del tratamiento. El responsable es quien opera esta instancia del servicio (el operador del despliegue). Esta publicación es un entorno de evaluación sin responsable institucional aprobado: no registres datos de salud de terceros y consulta al operador la política aplicable antes de introducir información sensible.
 
-3. Datos de la cuenta. Correo electrónico, hash de la contraseña con Argon2id (la contraseña en texto claro nunca se guarda), estado y verificación de la cuenta y registros técnicos de sesión (tokens opacos rotatorios, CSRF y trazabilidad de acciones). Finalidad: crear y administrar la cuenta, autenticar el acceso y conservar la trazabilidad. La verificación de la cuenta y el restablecimiento de contraseña usan enlaces de un solo uso enviados a tu correo.
+3. Datos de la cuenta. Correo electrónico, hash de la contraseña con scrypt y sal aleatoria (la contraseña en texto claro nunca se guarda), declaración de mayoría de edad, estado de la cuenta y registros técnicos de sesión (tokens opacos con protección CSRF y trazabilidad de acciones). Finalidad: crear y administrar la cuenta, autenticar el acceso y conservar la trazabilidad. Esta versión no requiere verificación por correo; el restablecimiento de contraseña usa un enlace de un solo uso, válido 60 minutos, que la aplicación entrega directamente al titular de la sesión que lo solicita.
 
 4. Datos de salud (opcionales). Con autorización expresa separada: perfil declarado, antecedentes cardiovasculares, condiciones, observaciones con fecha/unidad/procedencia y resultados de cálculos de riesgo. Finalidad: registro y seguimiento personal longitudinal y estimación de riesgo con modelos publicados, con resolución de las mediciones desde el expediente en el servidor. Nunca se usan para diagnóstico, triaje, prescripción ni decisiones terapéuticas.
 
@@ -53,9 +53,9 @@ export const PRIVACY_POLICY_SERVER_TEXT = `POLÍTICA DE PRIVACIDAD Y TRATAMIENTO
 
 6. Derechos. Acceso y portabilidad: exportación CSV de observaciones desde la aplicación. Rectificación: edición del perfil y de los registros en cualquier momento. Supresión: «Eliminar cuenta y datos» elimina del servidor la cuenta y todo el expediente. Retiro del consentimiento de salud: suspende el acceso al expediente desde la interfaz y puede reactivarse con nueva aceptación.
 
-7. Seguridad. Contraseñas con hash Argon2id, tokens de acceso de vigencia corta con tokens de refresco opacos rotatorios y revocación de sesión, aislamiento por cuenta aplicado en la base de datos (Row Level Security de PostgreSQL) y limitación de tasa de solicitudes. La seguridad del canal depende de HTTPS/TLS; la seguridad del servidor y de su acceso es responsabilidad del operador del despliegue.
+7. Seguridad. Contraseñas con hash scrypt (parámetros de la guía OWASP) y comparación en tiempo constante, sesiones con tokens opacos de 256 bits guardados solo como hash SHA-256, ventana renovable de 14 días con revocación al cerrar sesión o restablecer la contraseña, doble comprobación CSRF en las operaciones de escritura y aislamiento por cuenta aplicado en la capa de acceso a datos (toda consulta filtra por titular del expediente). La seguridad del canal depende de HTTPS/TLS; la seguridad de la base de datos y del despliegue es responsabilidad del operador.
 
-8. Menores. El uso está limitado a personas mayores de 18 años; el registro exige verificación del correo y una declaración expresa de mayoría de edad.
+8. Menores. El uso está limitado a personas mayores de 18 años; el registro exige una declaración expresa de mayoría de edad.
 
 9. Cambios del aviso. Cualquier cambio en el tratamiento de datos implicará un aviso con nueva versión antes de aplicar nuevos términos; las versiones aceptadas quedan registradas con su versión.
 
