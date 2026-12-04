@@ -1,5 +1,6 @@
 import psiquikamRiskHorizontalSvg from '../assets/psiquikam-risk-horizontal.svg?raw';
 import type { MeasurementSourceSnapshot, RiskCalculation } from '../api';
+import { buildScore2Education } from '../components/riskEducation';
 
 function escapeHtml(value: string | number): string {
   return String(value)
@@ -84,9 +85,10 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
   const smoking = smokingLabel(input.smoking_status);
   const reportId = calculation.id;
   const correction = formatPercent(input.colombia_correction_factor);
-  const statinCaution = input.current_statin_use
-    ? '<p>Se declaró uso actual de estatinas. La validación principal de PURE-Colombia excluyó a quienes las utilizaban al inicio; el estudio informó análisis de sensibilidad que las incluyó. Esta circunstancia requiere interpretación especialmente cautelosa.</p>'
-    : '';
+  const education = buildScore2Education(input, calculation.risk_percent);
+  const educationDrivers = education.drivers.map((driver) => `<li><strong>${escapeHtml(driver.label)}</strong> · ${escapeHtml(driver.status)} · ${escapeHtml(driver.modifiable === null ? 'factor a favor' : driver.modifiable ? 'modificable' : 'no modificable')} — ${escapeHtml(driver.note)}</li>`).join('');
+  const educationActions = education.actions.map((action) => `<li>${escapeHtml(action)}</li>`).join('');
+  const educationCaution = education.caution.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
 
   return `<!doctype html>
 <html lang="es">
@@ -128,6 +130,9 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
     .datum dt{color:#607487}.datum dd{margin:0;text-align:right;color:#243f55;font-weight:700}
     .model-box{padding:11px 13px;border:1px solid #dfe7ed;border-radius:7px;background:#fafcfd;font-size:10px;line-height:1.5;color:#536a7d;break-inside:avoid}
     .model-box p{margin:3px 0}.model-box strong{color:#29465d}
+    .edu-list{margin:6px 0 4px;padding-left:16px}
+    .edu-list li{margin:5px 0;line-height:1.5}
+    .edu-list strong{color:#29465d}
     .limitations{margin-top:12px;padding:12px 14px;background:#fff9eb;border-left:3px solid #c39236;font-size:9px;line-height:1.5;color:#5e4a2b;break-inside:avoid}
     .limitations p{margin:4px 0}.footer{display:flex;justify-content:space-between;gap:15px;margin-top:17px;padding-top:9px;border-top:1px solid #dce5eb;color:#718596;font-size:8px}
     @page{size:A4 portrait;margin:12mm}
@@ -161,6 +166,18 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
       <div><p class="eyebrow">ESTIMACIÓN REGISTRADA</p><div class="risk">${escapeHtml(formatPercent(calculation.risk_percent))}<span>%</span></div><p class="result-title">Riesgo estimado de eventos cardiovasculares a 10 años</p><p class="result-model">${escapeHtml(calculation.model_code)} · versión ${escapeHtml(calculation.model_version)}<br>Factor de recalibración aplicado: ${escapeHtml(correction)}</p></div>
       <div class="result-date"><div><span>Edad al cálculo</span><strong>${escapeHtml(input.age_years)} años</strong></div><div><span>Presión sistólica</span><strong>${escapeHtml(input.systolic_bp_mmhg)} mmHg</strong></div><div><span>Colesterol total</span><strong>${escapeHtml(input.total_cholesterol_mmol_l.toFixed(2))} mmol/L</strong></div><div><span>Colesterol HDL</span><strong>${escapeHtml(input.hdl_cholesterol_mmol_l.toFixed(2))} mmol/L</strong></div></div>
     </section>
+    <h2>Qué significa y cómo dimensionarlo</h2>
+    <div class="model-box">
+      <p>${escapeHtml(education.meaning)}</p>
+      ${education.comparison ? `<p>${escapeHtml(education.comparison)}</p>` : ''}
+    </div>
+    <h2>Factores que influyen y orientaciones educativas</h2>
+    <div class="model-box">
+      <p><strong>Factores que influyen en la estimación:</strong></p>
+      <ul class="edu-list">${educationDrivers}</ul>
+      <p><strong>Qué puedes hacer (orientación educativa, no prescripción):</strong></p>
+      <ol class="edu-list">${educationActions}</ol>
+    </div>
     <h2>Variables y contexto registrados al calcular</h2>
     <dl class="data-grid">
       ${definitionRow('Sexo de referencia del modelo', sex)}
@@ -187,9 +204,9 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
     </div>
     <h2>Interpretación y limitaciones</h2>
     <div class="limitations">
-      <p>Esta salida es una estimación poblacional informativa; no es un diagnóstico, no establece una probabilidad individual cierta, no determina tratamiento ni genera recomendaciones terapéuticas automáticas.</p>
+      <p>Esta salida es una estimación poblacional informativa; no es un diagnóstico, no establece una probabilidad individual cierta y no determina tratamiento. Las orientaciones educativas incluidas son generales y no sustituyen indicaciones médicas personalizadas.</p>
       <p>La implementación es experimental y no está autorizada para uso asistencial. No sustituye la valoración clínica ni incorpora todos los modificadores de riesgo. Los rangos de captura son límites técnicos de entrada, no umbrales diagnósticos o terapéuticos.</p>
-      ${statinCaution}
+      <ul class="edu-list">${educationCaution}</ul>
       <p>El modelo y su recalibración deben someterse a validación clínica, estadística y de software independiente antes de cualquier uso asistencial. Utilice únicamente datos sintéticos en esta versión.</p>
     </div>
     <footer class="footer"><span>Psiquikam Risk · Informe generado desde la instantánea del cálculo</span><span>Versión de aplicación 0.6.0-dev · Página destinada a demostración</span></footer>

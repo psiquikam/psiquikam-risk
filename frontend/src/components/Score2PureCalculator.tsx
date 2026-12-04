@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { riskApi, isServerMode } from '../api';
 import { openRiskReportWindow } from '../reports/riskReport';
+import RiskEducationBlock from './RiskEducationBlock';
+import { buildScore2Education } from './riskEducation';
 import type {
   HealthCondition,
   MeasurementSourceSnapshot,
@@ -154,6 +156,11 @@ export default function Score2PureCalculator({ profile, observations, events, co
       today.getMonth() < dob.getMonth() || (today.getMonth() === dob.getMonth() && today.getDate() < dob.getDate()) ? 1 : 0
     );
   }, [profile.date_of_birth]);
+
+  const education = useMemo(
+    () => (latestResult ? buildScore2Education(latestResult.inputs, latestResult.risk_percent) : null),
+    [latestResult],
+  );
 
   const priorCvd = events.length > 0;
   const chronicKidneyDiseaseDeclared = profile.has_chronic_kidney_disease === true
@@ -339,6 +346,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
           <span>Fecha: <strong>{formatDate(latestResult.computed_at)}</strong></span>
         </div>
       </div>
+      {education && <RiskEducationBlock education={education} />}
       <div className="score2-source-summary">
         <strong>Procedencia de variables utilizadas en esta estimación</strong>
         {originFields.map(([label, field, source]) => <div key={field}><span>{label}</span><span>{sourceSummary(source)}</span></div>)}
@@ -347,7 +355,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
 
     <div className="score2-disclaimer">
       <strong>Interpretación y limitaciones</strong>
-      <p>El porcentaje es una estimación poblacional, no un diagnóstico ni una probabilidad individual cierta. No genera categorías de riesgo ni recomendaciones terapéuticas automáticas. No sustituye la valoración clínica. La versión actual no incorpora enfermedad renal crónica ni otros modificadores clínicos no incluidos en las variables del modelo.</p>
+      <p>El porcentaje es una estimación poblacional, no un diagnóstico ni una probabilidad individual cierta. La interpretación educativa mostrada arriba (sentido del número, comparación de referencia, factores y orientaciones generales) no constituye una categorización clínica ni una prescripción terapéutica, y no sustituye la valoración clínica. La versión actual no incorpora enfermedad renal crónica ni otros modificadores clínicos no incluidos en las variables del modelo.</p>
       <p>La validación principal de PURE-Colombia excluyó a quienes usaban estatinas al inicio; el estudio informó análisis de sensibilidad que incluyó a estas personas. Cuando se declara uso actual de estatinas, el resultado debe interpretarse con cautela adicional.</p>
       <p className="muted small">La implementación aplica SCORE2 en región de alto riesgo, seguida del factor de recalibración de PURE-Colombia: 0,75 para mujeres y 0,61 para hombres. Debe someterse a validación clínica y de software antes de uso asistencial.</p>
     </div>
