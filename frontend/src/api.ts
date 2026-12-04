@@ -10,8 +10,12 @@
  *   expediente y los cálculos se procesan en la API del mismo origen y se
  *   persisten en PostgreSQL. Implementación en `./serverApi`, misma interfaz.
  *
- * Si la API no responde, la aplicación permanece en modo local: el despliegue
- * nunca queda bloqueado por la indisponibilidad del servidor.
+ * El modo detectado se recuerda en el navegador (`localStorage`). Si la API
+ * no responde, se conserva el último modo conocido: un despliegue con base de
+ * datos sigue en modo servidor (las acciones muestran el error de conexión en
+ * lugar de escribir en el navegador) y uno sin base de datos permanece en
+ * local. El despliegue nunca queda bloqueado por la indisponibilidad del
+ * servidor.
  *
  * Los tipos y firmas de ambas implementaciones son idénticos (verificados en
  * compilación), de modo que los componentes no dependen de la arquitectura.
@@ -24,7 +28,29 @@ export type ApiMode = 'local' | 'server';
 type ApiSurface = typeof localApi.api;
 type RiskSurface = typeof localApi.riskApi;
 
-let mode: ApiMode = 'local';
+const REMEMBERED_MODE_KEY = 'psiquikam.api.mode';
+
+/** Modo recordado del último arranque en el que /api/config respondió. */
+function rememberedMode(): ApiMode {
+  try {
+    return window.localStorage.getItem(REMEMBERED_MODE_KEY) === 'server' ? 'server' : 'local';
+  } catch {
+    return 'local';
+  }
+}
+
+function rememberMode(next: ApiMode): void {
+  try {
+    if (next === 'server') window.localStorage.setItem(REMEMBERED_MODE_KEY, 'server');
+    else window.localStorage.removeItem(REMEMBERED_MODE_KEY);
+  } catch {
+    // Sin almacenamiento disponible: vale la memoria del arranque actual.
+  }
+}
+
+// Arranque en el último modo conocido: un despliegue configurado con base de
+// datos es servidor por defecto incluso antes de que responda /api/config.
+let mode: ApiMode = rememberedMode();
 
 export function isServerMode(): boolean {
   return mode === 'server';
@@ -35,8 +61,12 @@ export function getApiMode(): ApiMode {
 }
 
 /**
- * Consulta `/api/config` una sola vez al arrancar y activa la implementación
- * correspondiente. Sin respuesta o con error, permanece en modo local.
+ * Consulta `/api/config` al arrancar, activa la implementación correspondiente
+ * y recuerda el resultado. Sin respuesta o con error se conserva el último
+ * modo conocido (sticky): en un despliegue con base de datos los datos nunca
+ * derivan en silencio al almacenamiento local del navegador; en uno sin base
+ * de datos — que nunca recordó «server» — o en el primer arranque sin
+ * respuesta, la aplicación permanece en modo local.
  */
 export async function detectApiMode(): Promise<ApiMode> {
   try {
@@ -44,9 +74,10 @@ export async function detectApiMode(): Promise<ApiMode> {
     if (response.ok) {
       const config = await response.json() as { mode?: string };
       mode = config.mode === 'server' ? 'server' : 'local';
+      rememberMode(mode);
     }
   } catch {
-    // Sin acceso a la API la aplicación funciona en modo local.
+    // Sin acceso a la API se conserva el modo recordado.
   }
   return mode;
 }
