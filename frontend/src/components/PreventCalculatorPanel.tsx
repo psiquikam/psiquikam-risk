@@ -4,6 +4,9 @@ import { PREVENT_LIMITS, PREVENT_OUTCOME_LABELS, estimatePrevent, prevent10yrBan
 import type { PreventOutcome, PreventOutcomeResult } from '../domain/prevent';
 import { PERCENTILE_MAX_AGE, PERCENTILE_MIN_AGE, preventPercentiles } from '../domain/percentiles';
 import type { PreventModel } from '../domain/prevent';
+import RiskEducationBlock from './RiskEducationBlock';
+import { buildPreventEducation } from './riskEducation';
+import type { RiskEducation } from './riskEducation';
 
 const MODEL_LABELS: Record<PreventModel, string> = {
   base: 'Modelo base (variables requeridas)',
@@ -55,6 +58,7 @@ export default function PreventCalculatorPanel() {
     percentiles: null | { totalCvd: number; ascvd: number; heartFailure: number };
     ageYears: number;
   }>(null);
+  const [education, setEducation] = useState<RiskEducation | null>(null);
   const [error, setError] = useState('');
 
   function calculate(event: FormEvent) {
@@ -96,8 +100,25 @@ export default function PreventCalculatorPanel() {
         percentiles: percentileResult,
         ageYears,
       });
+      setEducation(buildPreventEducation({
+        age: Number(age),
+        sex,
+        sbp: Number(sbp),
+        bpTx: bpTx === 'yes',
+        totalCholesterol: Number(totalChol),
+        hdlCholesterol: Number(hdlChol),
+        cholUnit,
+        dm: dm === 'yes',
+        smoking: smoking === 'yes',
+        bmi: Number(bmi),
+        egfr: Number(egfr),
+        uacr: uacrValue,
+        hba1c: hba1cValue,
+        statin: statin === 'yes',
+      }, estimate.estimates['10yr'].totalCvd * 100, estimate.estimates['30yr'].totalCvd * 100));
     } catch (err) {
       setResult(null);
+      setEducation(null);
       setError(err instanceof Error ? err.message : 'No fue posible calcular la estimación.');
     }
   }
@@ -212,6 +233,7 @@ export default function PreventCalculatorPanel() {
         <strong>Interpretación</strong>
         <p>El porcentaje representa la probabilidad estimada de presentar el evento dentro del horizonte indicado, a partir de modelos derivados de cohortes de población general de Estados Unidos. No es un diagnóstico, no determina tratamiento y no sustituye la valoración de un profesional de la salud. Las bandas de 10 años son categorías de referencia de las guías, no decisiones clínicas.</p>
       </div>
+      {education && <RiskEducationBlock education={education} />}
     </div>}
   </div>;
 }

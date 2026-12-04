@@ -3,6 +3,9 @@ import type { FormEvent } from 'react';
 import { WHO_LIMITS, calculateWhoLab, calculateWhoNonlab, whoRiskBand } from '../domain/whoRisk';
 import type { WhoResult } from '../domain/whoRisk';
 import { WHO_COUNTRY_NAMES, WHO_COUNTRY_REGION, WHO_REGION_NAMES } from '../domain/whoData';
+import RiskEducationBlock from './RiskEducationBlock';
+import { buildWhoEducation } from './riskEducation';
+import type { RiskEducation } from './riskEducation';
 
 function formatPercent(value: number): string {
   return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
@@ -26,6 +29,7 @@ export default function WhoCalculatorPanel() {
   const [region, setRegion] = useState('central_latin_america');
   const [recalibration, setRecalibration] = useState<'region' | 'country'>('region');
   const [result, setResult] = useState<WhoResult | null>(null);
+  const [education, setEducation] = useState<RiskEducation | null>(null);
   const [error, setError] = useState('');
 
   function calculate(event: FormEvent) {
@@ -47,8 +51,19 @@ export default function WhoCalculatorPanel() {
           options,
         );
       setResult(output);
+      setEducation(buildWhoEducation({
+        mode,
+        age: Number(age),
+        sex,
+        sbp: Number(sbp),
+        smoking: smoking === 'yes',
+        ...(mode === 'lab'
+          ? { cholesterol: Number(cholesterol), cholUnit, diabetes: diabetes === 'yes' }
+          : { bmi: Number(bmi) }),
+      }, output.risk * 100, options));
     } catch (err) {
       setResult(null);
+      setEducation(null);
       setError(err instanceof Error ? err.message : 'No fue posible calcular la estimación.');
     }
   }
@@ -154,6 +169,7 @@ export default function WhoCalculatorPanel() {
         <strong>Interpretación</strong>
         <p>El porcentaje representa la probabilidad estimada de sufrir un infarto de miocardio o un accidente cerebrovascular (fatal o no fatal) en los próximos 10 años. Los modelos están destinados a la prevención primaria y pueden perder exactitud en personas con enfermedad cardiovascular establecida o en tratamiento intensivo. Las categorías (&lt;10%, 10–20%, 20–30%, ≥30%) corresponden a los gráficos publicados por la OMS y sirven como referencia orientativa para la conversación con un profesional de la salud, no como indicación de tratamiento.</p>
       </div>
+      {education && <RiskEducationBlock education={education} />}
     </div>}
   </div>;
 }

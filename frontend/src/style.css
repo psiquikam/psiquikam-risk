@@ -92,3 +92,31 @@
 .source-list a{color:#176a9c;font-weight:700}
 .policy-paragraphs+.source-list,.source-list+.policy-paragraphs{margin-top:14px}
 @media(max-width:560px){.policy-card{max-height:92vh}.policy-header{padding:14px 16px}.policy-body{padding:14px 16px}}
+
+/* Psiquikam Risk 0.7.0-dev: interpretación educativa de los resultados de riesgo. */
+.edu-block{display:grid;gap:15px;margin-top:16px;padding:16px 18px;border:1px solid #dbe6ee;border-radius:12px;background:#fbfdfe}
+.edu-block h3{margin:0;font-size:1.02rem;color:#173d5c}
+.edu-block h4{margin:0 0 7px;font-size:.86rem;color:#2a5b7b}
+.edu-block>div>h4{margin-top:2px}
+.edu-block p{margin:6px 0 0;font-size:.85rem;line-height:1.6;color:#3a5064}
+.edu-comparison{padding:11px 14px;background:#f0f6fa;border:1px solid #d3e3ed;border-radius:9px}
+.edu-comparison p{font-size:.83rem;line-height:1.58;color:#2c4a63}
+.edu-drivers{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.edu-driver{display:grid;gap:5px;padding:10px 13px;border:1px solid #e2eaf0;border-radius:9px;background:#fff;border-left:3px solid #cfdbe4}
+.edu-driver.attention{border-left-color:#d8a13f}
+.edu-driver.favorable{border-left-color:#5aa17a}
+.edu-driver-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.edu-driver-head strong{font-size:.86rem;color:#25445e}
+.edu-badge{font-size:.67rem;font-weight:800;letter-spacing:.05em;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.edu-badge-mod{background:#e9f6ef;color:#1d613d;border:1px solid #c3e6d0}
+.edu-badge-fixed{background:#eef2f6;color:#53687a;border:1px solid #dbe4ec}
+.edu-badge-favor{background:#e9f6ef;color:#1d613d;border:1px solid #c3e6d0}
+.edu-driver-status{font-size:.81rem;font-weight:700;color:#2c4a63}
+.edu-driver-note{margin:0;font-size:.79rem;line-height:1.52;color:#5b7183}
+.edu-actions,.edu-concepts,.edu-caution ul{display:grid;gap:7px;margin:0;padding-left:19px;font-size:.83rem;line-height:1.58;color:#3a5064}
+.edu-actions li::marker,.edu-concepts li::marker{color:#6b8095;font-weight:700}
+.edu-caution{padding:11px 14px;border:1px solid #efc9c9;background:#fff4f4;border-radius:9px}
+.edu-caution h4{color:#8e2020}
+.edu-caution ul{display:grid;gap:6px;margin:0;padding-left:19px;font-size:.81rem;line-height:1.52;color:#7c2d2d}
+.edu-caution li::marker{color:#b05252;font-weight:700}
+@media(max-width:640px){.edu-block{padding:13px 14px}.edu-driver-head{align-items:flex-start}}
