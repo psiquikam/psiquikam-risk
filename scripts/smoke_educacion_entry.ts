@@ -5,13 +5,15 @@
  * 2. buildPreventEducation (perfil típico)
  * 3. buildWhoEducation (lab, Colombia)
  * 4. buildRiskReportHtml (secciones nuevas + escape)
+ * 5. Plan profundo de recomendaciones según el resultado (AHA 2021 + ESC 2021)
+ * 6. Plan alimentario de 12 puntos y marco de referencia de las guías
  *
  * Uso: node scripts/smoke_educacion.mjs
  */
 import { buildScore2Education, buildPreventEducation, buildWhoEducation } from '../frontend/src/components/riskEducation';
 import { buildRiskReportHtml } from '../frontend/src/reports/riskReport';
 import { estimatePrevent } from '../frontend/src/domain/prevent';
-import { calculateWhoLab } from '../frontend/src/domain/whoRisk';
+import { calculateWhoLab, calculateWhoNonlab } from '../frontend/src/domain/whoRisk';
 import type { RiskCalculation } from '../frontend/src/api';
 
 let passed = 0;
@@ -56,6 +58,23 @@ check('SCORE2: acciones incluyen 150 min/semana', edu.actions.some((a) => a.incl
 check('SCORE2: señales de alarma presentes', edu.caution.some((c) => c.includes('urgencias') && c.includes('180/120')));
 check('SCORE2: sin NaN ni undefined en textos', [edu.meaning, edu.comparison ?? '', ...edu.drivers.flatMap((d) => [d.status, d.note]), ...edu.actions, ...edu.concepts, ...edu.caution].every((t) => !/NaN|undefined/.test(t)));
 
+// ─── 1b. SCORE2: plan profundo según el resultado (caso dorado) ─────
+check('SCORE2: plan profundo con 5+ tarjetas', edu.plan.length >= 5, `${edu.plan.length}: ${edu.plan.map((r) => r.title).join(' | ')}`);
+check('SCORE2: la primera tarjeta del plan es la cesación (fumadora)', edu.plan[0].title.includes('Dejar de fumar'), edu.plan[0].title);
+check('SCORE2: cesación incluye ayuda farmacológica y consejería', edu.plan[0].steps.some((s) => s.includes('vareniclina') || s.includes('reemplazo de nicotina')));
+check('SCORE2: tarjeta de presión arterial presente con datos del caso', edu.plan.some((r) => r.title.includes('Presión arterial') && r.why.includes('136 mmHg')));
+check('SCORE2: tarjeta de presión con técnica de medición domiciliaria', edu.plan.some((r) => r.title.includes('Presión arterial') && r.steps.some((s) => s.includes('en casa'))));
+check('SCORE2: tarjeta de lípidos presente (218 mg/dL limítrofe + HDL bajo)', edu.plan.some((r) => r.why.includes('218') && r.why.includes('HDL')));
+check('SCORE2: tarjeta de lípidos con sustitución de grasas', edu.plan.some((r) => r.title.includes('Colesterol') && r.steps.some((s) => s.includes('aceites vegetales'))));
+check('SCORE2: tarjeta de actividad física (150–300 min + fuerza)', edu.plan.some((r) => r.title.includes('Actividad física') && r.steps.some((s) => s.includes('150–300')) && r.steps.some((s) => s.includes('fuerza'))));
+check('SCORE2: tarjeta de estrés y sueño presente', edu.plan.some((r) => r.title.includes('Estrés y sueño')));
+check('SCORE2: tarjeta de seguimiento con valoración integral', edu.plan.some((r) => r.title.includes('Seguimiento profesional') && r.why.includes('7,33')));
+check('SCORE2: seguimiento prioriza (riesgo >1,5x referencia)', edu.plan.some((r) => r.title.includes('valoración integral')));
+check('SCORE2: cada tarjeta tiene 4+ pasos y fuente', edu.plan.every((r) => r.steps.length >= 4 && r.source.includes('ESC 2021')));
+check('SCORE2: plan alimentario de 12 puntos con cifras AHA/ESC', edu.nutrition.items.length === 12 && edu.nutrition.items.some((i) => i.includes('200 g de verdura')) && edu.nutrition.items.some((i) => i.includes('30 g de frutos secos')) && edu.nutrition.items.some((i) => i.includes('5 g')) && edu.nutrition.items.some((i) => i.includes('100 g de alcohol')));
+check('SCORE2: marco de referencia explica categorías sin clasificar al usuario', edu.framework.includes('5% al 10%') && edu.framework.includes('no tiene umbrales validados') && edu.framework.includes('no una clasificación'));
+check('SCORE2: plan completo sin NaN/undefined', [...edu.plan.flatMap((r) => [r.title, r.why, r.source, ...r.steps]), edu.nutrition.intro, ...edu.nutrition.items, edu.framework].every((t) => !/NaN|undefined/.test(t)));
+
 // ─── 2. PREVENT ─────────────────────────────────────────────────────────
 const preventInput = {
   age: 50, sex: 'female' as const, sbp: 120, bpTx: false, totalCholesterol: 180,
@@ -68,6 +87,28 @@ check('PREVENT: significado generado', eduPrevent.meaning.length > 100 && eduPre
 check('PREVENT: comparación de referencia generada', eduPrevent.comparison !== null && /≈\s*[0-9]+,[0-9]+%/.test(eduPrevent.comparison!));
 check('PREVENT: factores incluyen IMC e intervalo 30 años', eduPrevent.drivers.some((d) => d.label === 'Índice de masa corporal') && eduPrevent.concepts.some((c) => c.includes('30 años')));
 check('PREVENT: sin NaN', [eduPrevent.meaning, ...eduPrevent.drivers.map((d) => d.status)].every((t) => !/NaN|undefined/.test(t)));
+check('PREVENT: plan profundo con tarjeta de peso (IMC 25)', eduPrevent.plan.some((r) => r.title.includes('Peso') && r.why.includes('25,0 kg/m²')));
+check('PREVENT: marco AHA/ACC con las 4 bandas', eduPrevent.framework.includes('liminar') && eduPrevent.framework.includes('20% o más'));
+check('PREVENT: plan alimentario y tarjetas básicas presentes', eduPrevent.nutrition.items.length === 12 && eduPrevent.plan.some((r) => r.title.includes('Actividad física')) && eduPrevent.plan.some((r) => r.title.includes('Seguimiento')));
+
+// ─── 2b. PREVENT con perfil de alto riesgo (dispara más tarjetas) ──
+const preventHigh = {
+  age: 62, sex: 'male' as const, sbp: 148, bpTx: true, totalCholesterol: 236,
+  hdlCholesterol: 38, cholUnit: 'mg/dL' as const, dm: true, smoking: true,
+  bmi: 31, egfr: 55, uacr: 45, hba1c: null, statin: false,
+};
+const preventHighEstimate = estimatePrevent({ ...preventHigh, sdiDecile: null });
+const eduPreventHigh = buildPreventEducation(preventHigh, preventHighEstimate.estimates['10yr'].totalCvd * 100, preventHighEstimate.estimates['30yr'].totalCvd * 100);
+check('PREVENT alto: cesación primera, presión elevada, lípidos, diabetes, peso, riñón (TFGe)',
+  eduPreventHigh.plan[0].title.includes('Dejar de fumar')
+  && eduPreventHigh.plan.some((r) => r.title.includes('Presión arterial') && r.why.includes('148 mmHg') && r.steps.some((s) => s.includes('adherencia')))
+  && eduPreventHigh.plan.some((r) => r.title.includes('Colesterol') && r.why.includes('236'))
+  && eduPreventHigh.plan.some((r) => r.title.includes('Diabetes'))
+  && eduPreventHigh.plan.some((r) => r.title.includes('Peso') && r.why.includes('obesidad'))
+  && eduPreventHigh.plan.some((r) => r.title.includes('Riñón') && r.why.includes('TFGe')),
+  `${eduPreventHigh.plan.map((r) => r.title).join(' | ')}`);
+check('PREVENT alto: seguimiento prioriza valoración integral', eduPreventHigh.plan.some((r) => r.title.includes('valoración integral')));
+check('PREVENT alto: sin NaN en todo el plan', [...eduPreventHigh.plan.flatMap((r) => [r.title, r.why, ...r.steps])].every((t) => !/NaN|undefined/.test(t)));
 
 // ─── 3. OMS (lab, Colombia) ─────────────────────────────────────────────
 const whoOptions = { country: 'COL', region: 'central_latin_america', recalibration: 'region' as const };
@@ -77,6 +118,16 @@ check('OMS: significado generado (infarto o ACV)', eduWho.meaning.includes('infa
 check('OMS: comparación generada', eduWho.comparison !== null && /≈\s*[0-9]+,[0-9]+%/.test(eduWho.comparison!));
 check('OMS: PAS 140 = elevada', eduWho.drivers.some((d) => d.label === 'Presión arterial sistólica' && d.status.includes('elevada')));
 check('OMS: sin NaN', [eduWho.meaning, ...(eduWho.comparison ?? '').split(' ')].every((t) => !/NaN/.test(t)));
+check('OMS: tarjeta de presión con variante ≥140 y tarjeta de lípidos (5,2 mmol/L)', eduWho.plan.some((r) => r.title.includes('Presión arterial') && r.why.includes('140 mmHg')) && eduWho.plan.some((r) => r.title.includes('Colesterol') && r.why.includes('5,2')));
+check('OMS: marco de referencia con las categorías OMS', eduWho.framework.includes('10–20%') && eduWho.framework.includes('30% o más'));
+check('OMS: plan con 5+ tarjetas y alimentación completa', eduWho.plan.length >= 5 && eduWho.nutrition.items.length === 12);
+
+// ─── 3b. OMS sin laboratorio (IMC en lugar de colesterol) ───────────
+const whoOptionsNonlab = { country: 'COL', region: 'central_latin_america', recalibration: 'region' as const };
+const whoNonlab = calculateWhoNonlab({ age: 55, sex: 'female', sbp: 128, bmi: 27, smoking: true }, whoOptionsNonlab);
+const eduWhoNonlab = buildWhoEducation({ mode: 'nonlab', age: 55, sex: 'female', sbp: 128, bmi: 27, smoking: true }, whoNonlab.risk * 100, whoOptionsNonlab);
+check('OMS nonlab: cesación + peso (IMC 27) y sin tarjeta de colesterol', eduWhoNonlab.plan[0].title.includes('Dejar de fumar') && eduWhoNonlab.plan.some((r) => r.title.includes('Peso') && r.why.includes('27,0 kg/m²')) && !eduWhoNonlab.plan.some((r) => r.title.includes('Colesterol')),
+  `${eduWhoNonlab.plan.map((r) => r.title).join(' | ')}`);
 
 // ─── 4. Informe PDF ─────────────────────────────────────────────────────
 const calc: RiskCalculation = {
@@ -89,6 +140,9 @@ check('Informe: sección nueva «Qué significa y cómo dimensionarlo»', html.i
 check('Informe: sección de factores y orientaciones', html.includes('Factores que influyen y orientaciones educativas'));
 check('Informe: listas edu-list con contenido', html.includes('class="edu-list"') && html.includes('Dejar de fumar'));
 check('Informe: señales de alarma incluidas', html.includes('urgencias'));
+check('Informe: sección de recomendaciones profundas', html.includes('Recomendaciones profundas según el resultado') && html.includes('vareniclina'));
+check('Informe: sección de alimentación cardiovascular', html.includes('Alimentación para la salud cardiovascular') && html.includes('frutos secos') && html.includes('100 g de alcohol'));
+check('Informe: marco de referencia de las guías en el informe', html.includes('Cómo organizan las guías internacionales la prevención'));
 check('Informe: textos sin NaN/undefined', !/NaN|undefined/.test(html));
 check('Informe: sin interpolación cruda sin escapar', !/\$\{/.test(html));
 

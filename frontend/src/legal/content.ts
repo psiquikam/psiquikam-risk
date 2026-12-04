@@ -93,4 +93,16 @@ export const SCIENTIFIC_SOURCES: ScientificSource[] = [
     note: 'Implementación local del módulo del expediente, validada contra la implementación de referencia del repositorio.',
     url: 'https://doi.org/10.1093/eurheartj/ehab158',
   },
+  {
+    title: 'Guías ESC 2021 de prevención cardiovascular (fuente del contenido educativo)',
+    citation: 'Visseren FLJ, Mach F, Smulders YM, et al. «2021 ESC Guidelines on cardiovascular disease prevention in clinical practice». Eur Heart J. 2021;42(34):3227–3337.',
+    note: 'Fuente de las cifras de referencia, el plan profundo de recomendaciones (cesación, presión, lípidos, peso, actividad, sueño y estrés) y el marco de categorías presentado como contexto educativo. Ninguna cifra se aplica como diagnóstico ni prescripción.',
+    url: 'https://academic.oup.com/eurheartj/article/42/34/3227/6358713',
+  },
+  {
+    title: 'Guía alimentaria AHA 2021 (fuente del plan alimentario)',
+    citation: 'Lichtenstein AH, Appel LJ, Vadiveloo M, et al. «2021 Dietary Guidance to Improve Cardiovascular Health: A Scientific Statement From the American Heart Association». Circulation. 2021;144:e472–e487.',
+    note: 'Fuente de las 10 características del patrón alimentario cardiosaludable de la sección «Alimentación para la salud cardiovascular», combinadas con las cantidades de referencia de las guías ESC 2021.',
+    url: 'https://doi.org/10.1161/CIR.0000000000001031',
+  },
 ];
