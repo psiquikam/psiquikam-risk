@@ -15,7 +15,12 @@
  *
  * El esquema se crea con CREATE TABLE IF NOT EXISTS en el primer arranque de
  * cada instancia (auto-migración idempotente); no se necesitan migraciones
- * manuales para un despliegue nuevo.
+ * manuales para un despliegue nuevo. El arranque se serializa entre instancias
+ * con pg_advisory_lock (evita la carrera 23505 en el catálogo pg_type cuando
+ * dos arranques en frío coinciden) y, si detecta un esquema heredado
+ * incompatible (p. ej. el de Flask/Alembic de la guía de preproducción) con
+ * TODAS las tablas de datos vacías, lo reconstruye de forma controlada; si hay
+ * datos, aborta con un error explícito y no elimina nada.
  */
 
 // Declaraciones DDL separadas para ejecutarlas una a una (compatibilidad con
@@ -121,16 +126,121 @@ const SCHEMA_STATEMENTS = [
   )`,
 ];
 
+// Clave arbitraria y estable del candado de arranque entre instancias.
+const BOOTSTRAP_LOCK_KEY = 744217389;
+
+/** Identificador delimitado de forma segura entre comillas dobles. */
+function quotedIdentifier(name) {
+  return `"${String(name).replace(/"/g, '""')}"`;
+}
+
 export function createDb(pool) {
   let schemaPromise = null;
+
+  /**
+   * Consulta tolerante: pg-mem (pruebas) no implementa todo el catálogo de
+   * PostgreSQL; si la introspección no está disponible devuelve null y el
+   * arranque degrada al DDL simple de siempre.
+   */
+  async function softQuery(db, text, params) {
+    try {
+      return await db.query(text, params);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * ¿Existe public.users sin la columna account_notice_version? Es la firma
+   * de un esquema heredado incompatible (p. ej. Flask/Alembic).
+   */
+  async function legacySchemaDetected(db) {
+    const reg = await softQuery(db, `SELECT to_regclass('public.users') AS reg`);
+    if (!reg || !reg.rows?.length || !reg.rows[0].reg) return false;
+    const col = await softQuery(
+      db,
+      `SELECT 1 AS present FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'users'
+         AND column_name = 'account_notice_version' LIMIT 1`,
+    );
+    if (!col) return false; // catálogo no disponible: no tocar nada.
+    return col.rows.length === 0;
+  }
+
+  /**
+   * Reconstrucción controlada del esquema heredado. Solo procede si todas las
+   * tablas de datos están vacías (alembic_version es metadato de migraciones,
+   * no datos del usuario). Con una sola fila presente se aborta con un error
+   * explícito y NO se elimina nada.
+   */
+  async function rebuildLegacySchema(db) {
+    const tables = await softQuery(
+      db,
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+       ORDER BY table_name`,
+    );
+    if (!tables || !tables.rows?.length) return; // sin catálogo: el DDL IF NOT EXISTS conserva lo existente.
+    const names = tables.rows.map((row) => String(row.table_name));
+    const dataTables = names.filter((name) => name !== 'alembic_version');
+    for (const name of dataTables) {
+      const counted = await softQuery(db, `SELECT count(*) AS n FROM ${quotedIdentifier(name)}`);
+      const rows = counted ? Number(counted.rows?.[0]?.n ?? NaN) : NaN;
+      if (!Number.isFinite(rows) || rows > 0) {
+        throw new Error(
+          `Esquema heredado incompatible y con datos en la tabla "${name}" ` +
+            `(${Number.isFinite(rows) ? rows : 'recuento no disponible'} filas). No se eliminó nada. ` +
+            'Reconstruya manualmente: exporte los datos si importan y ejecute en el editor SQL de Neon ' +
+            '"DROP SCHEMA public CASCADE; CREATE SCHEMA public;" antes de reintentar.',
+        );
+      }
+    }
+    for (const name of names) {
+      await db.query(`DROP TABLE IF EXISTS ${quotedIdentifier(name)} CASCADE`);
+    }
+    console.log('psiquikam-db: esquema heredado incompatible reconstruido (las tablas estaban vacías)');
+  }
+
+  /**
+   * Arranque serializado: un único cliente por instancia y, en PostgreSQL
+   * real, pg_advisory_lock impide que dos arranques en frío concurrentes
+   * crucen sus CREATE TABLE (error 23505 en pg_type). Si el candado no está
+   * disponible (pg-mem), se ejecuta la misma secuencia sin serializar.
+   */
+  async function withBootstrapClient(work) {
+    if (typeof pool.connect !== 'function') {
+      return work({ query: (text, params) => pool.query(text, params) });
+    }
+    const client = await pool.connect();
+    let locked = false;
+    try {
+      try {
+        await client.query('SELECT pg_advisory_lock($1)', [BOOTSTRAP_LOCK_KEY]);
+        locked = true;
+      } catch {
+        // Catálogo sin candados de asesoría: continuar sin serializar.
+      }
+      return await work(client);
+    } finally {
+      if (locked) {
+        try { await client.query('SELECT pg_advisory_unlock($1)', [BOOTSTRAP_LOCK_KEY]); } catch { /* sin efecto */ }
+      }
+      if (typeof client.release === 'function') client.release();
+    }
+  }
 
   /** Auto-migración idempotente: se ejecuta una vez por instancia. */
   function ensureSchema() {
     if (!schemaPromise) {
       schemaPromise = (async () => {
-        for (const statement of SCHEMA_STATEMENTS) {
-          await pool.query(statement);
-        }
+        await withBootstrapClient(async (db) => {
+          if (await legacySchemaDetected(db)) {
+            await rebuildLegacySchema(db);
+          }
+          for (const statement of SCHEMA_STATEMENTS) {
+            await db.query(statement);
+          }
+        });
       })().catch((error) => {
         schemaPromise = null; // Permite reintentar en el siguiente arranque en frío.
         throw error;

@@ -23,6 +23,8 @@ Limitaciones esperadas de los niveles gratuitos (verifica los límites vigentes 
 
 El plan Free incluye 0,5 GB de almacenamiento y suspensión de cómputo inactivo: suficiente para evaluación personal prolongada.
 
+**Base con el esquema heredado de Flask/Alembic.** Si en esa base Neon ya ejecutaste antes la guía de preproducción (roles + migraciones Alembic), el arranque de la API lo detecta por la firma de la tabla `users` y reconstruye el esquema automáticamente **solo si todas las tablas de datos están vacías**; si hay una sola fila de datos, la API falla de forma controlada con instrucciones explícitas y no elimina nada. El arranque también se serializa entre instancias con `pg_advisory_lock` para evitar carreras de `CREATE TABLE` cuando dos arranques en frío coinciden.
+
 ## 3. Activar el modo servidor (Vercel)
 
 1. En tu proyecto de Vercel: **Settings → Environment Variables → Add**.
@@ -70,6 +72,7 @@ El código de la API se prueba sin red ni PostgreSQL instalado, sobre pg-mem (el
 cd frontend
 npm install
 node server/test/e2e.mjs          # 84 comprobaciones: SCORE2 dorado + flujo completo + seguridad
+node server/test/db-bootstrap.mjs # 3 casos: esquema heredado vacío (reconstrucción) / con datos (aborto seguro) / base nueva
 node server/test/entry-smoke.mjs  # Selección de arquitectura (local / proxy / base de datos)
 ```
 
