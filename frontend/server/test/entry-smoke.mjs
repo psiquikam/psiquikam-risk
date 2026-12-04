@@ -1,8 +1,9 @@
 /**
  * Smoke test de la función de entrada api/[...path].js (selección de
  * arquitectura). La ruta serverless completa se valida en e2e.mjs contra el
- * router real; aquí se comprueba el comportamiento del borde sin
- * DATABASE_URL (modo local) y con BACKEND_ORIGIN (proxy heredado).
+ * router real; aquí se comprueba el comportamiento del borde: sin
+ * DATABASE_URL (modo local), con BACKEND_ORIGIN (proxy heredado) y con
+ * DATABASE_URL (/api/config responde sin tocar la base).
  *
  * Uso: node server/test/entry-smoke.mjs
  */
@@ -57,5 +58,16 @@ assert.equal(proxyConfig.json.mode, 'server');
 assert.equal(proxyConfig.json.api, 'proxy');
 console.log('ok — /api/config con BACKEND_ORIGIN informa modo servidor (proxy)');
 
-console.log('\nSmoke test de la función de entrada: 3 comprobaciones superadas.');
+// Modo base de datos: /api/config responde en el borde sin abrir conexión
+// (describe la configuración del despliegue, no la salud de la base).
+delete process.env.BACKEND_ORIGIN;
+delete process.env.PSIQUIKAM_BACKEND_PROXY_SECRET;
+process.env.DATABASE_URL = 'postgresql://usuario:contrasena@ep-inexistente.region.aws.neon.tech/neondb?sslmode=require';
+const dbConfig = await call('GET', '/api/config');
+assert.equal(dbConfig.status, 200);
+assert.equal(dbConfig.json.mode, 'server');
+assert.equal(dbConfig.json.api, 'serverless-v1');
+console.log('ok — /api/config con DATABASE_URL responde en el borde (sin conexión a la base)');
+
+console.log('\nSmoke test de la función de entrada: 4 comprobaciones superadas.');
 process.exit(0);

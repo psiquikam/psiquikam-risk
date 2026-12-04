@@ -2,11 +2,11 @@
  * Test del arranque autorecuperable de server/lib/db.js:
  *
  * Caso A: base con esquema heredado de Flask/Alembic (users SIN
- *         account_notice_version, alembic_version CON una fila, más tablas
- *         heredadas vacías) → ensureSchema debe detectarlo, eliminar las
- *         tablas vacías y crear el esquema correcto.
+ *         account_notice_version, alembic_version CON una fila) y una tabla
+ *         ajena con datos (playing_with_neon, 30 filas) → ensureSchema debe
+ *         reconstruir solo las tablas que colisionan y dejar intacta la ajena.
  * Caso B: mismo escenario pero con UNA fila de datos en users → ensureSchema
- *         debe abortar con error explícito y NO eliminar nada.
+ *         debe abortar con error explícito, NO eliminar nada y no tocar la ajena.
  * Caso C: base vacía → DDL directo (comportamiento original).
  *
  * Requiere que pg-mem implemente to_regclass/information_schema; si no las
@@ -60,8 +60,8 @@ async function tablesOf(pool) {
   return r.rows.map((row) => row.table_name);
 }
 
-// ─── Caso A: heredado vacío → reconstrucción ───────────────────────────
-console.log('Caso A: esquema heredado vacío → reconstrucción automática');
+// ─── Caso A: heredado vacío + tabla ajena → reconstrucción ────────────
+console.log('Caso A: esquema heredado vacío (con tabla ajena con datos) → reconstrucción automática');
 {
   const pool = newPool();
   const capable = await probe(pool, 'A');
@@ -79,6 +79,11 @@ console.log('Caso A: esquema heredado vacío → reconstrucción automática');
     await pool.query(`CREATE TABLE alembic_version (version_num varchar(32) NOT NULL)`);
     await pool.query(`INSERT INTO alembic_version (version_num) VALUES ('0003')`);
     await pool.query(`CREATE TABLE observations (id uuid NOT NULL, user_id uuid NOT NULL, code varchar(64) NOT NULL)`);
+    // Tabla ajena con datos (tutorial de Neon): no debe tocarse nunca.
+    await pool.query(`CREATE TABLE playing_with_neon (i int, s text)`);
+    for (let i = 1; i <= 30; i += 1) {
+      await pool.query(`INSERT INTO playing_with_neon (i, s) VALUES (${i}, 'fila ${i}')`);
+    }
 
     await createDb(pool).ensureSchema();
 
@@ -90,7 +95,10 @@ console.log('Caso A: esquema heredado vacío → reconstrucción automática');
       assert.ok(tables.includes(expected), `falta la tabla ${expected}: ${tables}`);
     }
     assert.ok(!tables.includes('alembic_version'), 'alembic_version debe desaparecer en la reconstrucción');
-    console.log(`  ok A — esquema reconstruido: ${tables.length} tablas correctas, alembic_version eliminada`);
+    assert.ok(tables.includes('playing_with_neon'), 'la tabla ajena playing_with_neon debe seguir existiendo');
+    const pwn = await pool.query('SELECT count(*) AS n FROM playing_with_neon');
+    assert.equal(Number(pwn.rows[0].n), 30, 'las 30 filas ajenas deben seguir intactas');
+    console.log('  ok A — esquema reconstruido: 10 tablas correctas; playing_with_neon intacta (30 filas)');
   }
 }
 
@@ -108,6 +116,8 @@ console.log('Caso B: esquema heredado con datos → aborto sin eliminar nada');
       created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)`);
     await pool.query(`INSERT INTO users (id, email, password_hash, status, created_at, updated_at)
       VALUES ('11111111-1111-1111-1111-111111111111', 'real@ejemplo.co', 'hash', 'active', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`);
+    await pool.query(`CREATE TABLE playing_with_neon (i int, s text)`);
+    await pool.query(`INSERT INTO playing_with_neon (i, s) VALUES (1, 'fila 1')`);
 
     let threw = null;
     try {
@@ -121,7 +131,9 @@ console.log('Caso B: esquema heredado con datos → aborto sin eliminar nada');
     assert.ok(tables.includes('users'), 'la tabla users no debe tocarse');
     const count = await pool.query('SELECT count(*) AS n FROM users');
     assert.equal(Number(count.rows[0].n), 1, 'la fila de datos debe seguir ahí');
-    console.log('  ok B — abortó con error explícito y conservó los datos intactos');
+    const pwn = await pool.query('SELECT count(*) AS n FROM playing_with_neon');
+    assert.equal(Number(pwn.rows[0].n), 1, 'la tabla ajena tampoco debe tocarse');
+    console.log('  ok B — abortó con error explícito y conservó users y playing_with_neon intactas');
   }
 }
 

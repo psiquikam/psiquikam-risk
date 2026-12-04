@@ -18,9 +18,11 @@
  * manuales para un despliegue nuevo. El arranque se serializa entre instancias
  * con pg_advisory_lock (evita la carrera 23505 en el catálogo pg_type cuando
  * dos arranques en frío coinciden) y, si detecta un esquema heredado
- * incompatible (p. ej. el de Flask/Alembic de la guía de preproducción) con
- * TODAS las tablas de datos vacías, lo reconstruye de forma controlada; si hay
- * datos, aborta con un error explícito y no elimina nada.
+ * incompatible (p. ej. el de Flask/Alembic de la guía de preproducción), lo
+ * reconstruye de forma quirúrgica: elimina solo las tablas que colisionan con
+ * este esquema y solo si están vacías (más el metadato de Alembic); el resto
+ * de tablas de la base — datos ajenos a la aplicación — no se tocan. Con datos
+ * en una tabla que colisiona, aborta con un error explícito y no elimina nada.
  */
 
 // Declaraciones DDL separadas para ejecutarlas una a una (compatibilidad con
@@ -129,6 +131,11 @@ const SCHEMA_STATEMENTS = [
 // Clave arbitraria y estable del candado de arranque entre instancias.
 const BOOTSTRAP_LOCK_KEY = 744217389;
 
+// Nombres de las tablas propias, derivados de las declaraciones anteriores.
+const SCHEMA_TABLE_NAMES = SCHEMA_STATEMENTS.map(
+  (statement) => /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.[1],
+).filter(Boolean);
+
 /** Identificador delimitado de forma segura entre comillas dobles. */
 function quotedIdentifier(name) {
   return `"${String(name).replace(/"/g, '""')}"`;
@@ -168,37 +175,44 @@ export function createDb(pool) {
   }
 
   /**
-   * Reconstrucción controlada del esquema heredado. Solo procede si todas las
-   * tablas de datos están vacías (alembic_version es metadato de migraciones,
-   * no datos del usuario). Con una sola fila presente se aborta con un error
-   * explícito y NO se elimina nada.
+   * Reconstrucción quirúrgica del esquema heredado: se eliminan SOLO las
+   * tablas que colisionan con este esquema (más el metadato de migraciones
+   * de Alembic) y solo si están vacías. El resto de tablas de la base — p. ej.
+   * playing_with_neon del tutorial de Neon — no se consulta ni se elimina:
+   * son datos ajenos a la aplicación. Con una sola fila en una tabla que
+   * colisiona se aborta con un error explícito y NO se elimina nada.
    */
   async function rebuildLegacySchema(db) {
     const tables = await softQuery(
       db,
       `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-       ORDER BY table_name`,
+       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
     );
     if (!tables || !tables.rows?.length) return; // sin catálogo: el DDL IF NOT EXISTS conserva lo existente.
-    const names = tables.rows.map((row) => String(row.table_name));
-    const dataTables = names.filter((name) => name !== 'alembic_version');
-    for (const name of dataTables) {
+    const existing = tables.rows.map((row) => String(row.table_name));
+    const toDrop = existing.filter(
+      (name) => SCHEMA_TABLE_NAMES.includes(name) || name === 'alembic_version',
+    );
+    for (const name of toDrop) {
+      if (name === 'alembic_version') continue; // metadato de migraciones, sin datos del usuario.
       const counted = await softQuery(db, `SELECT count(*) AS n FROM ${quotedIdentifier(name)}`);
       const rows = counted ? Number(counted.rows?.[0]?.n ?? NaN) : NaN;
       if (!Number.isFinite(rows) || rows > 0) {
         throw new Error(
           `Esquema heredado incompatible y con datos en la tabla "${name}" ` +
-            `(${Number.isFinite(rows) ? rows : 'recuento no disponible'} filas). No se eliminó nada. ` +
-            'Reconstruya manualmente: exporte los datos si importan y ejecute en el editor SQL de Neon ' +
-            '"DROP SCHEMA public CASCADE; CREATE SCHEMA public;" antes de reintentar.',
+            `(${Number.isFinite(rows) ? rows : 'recuento no disponible'} filas). No se eliminó nada ` +
+            'ni se tocó ninguna otra tabla de la base. Si esos datos importan, expórtelos primero; ' +
+            'luego elimine esa tabla en el editor SQL de Neon y reintente.',
         );
       }
     }
-    for (const name of names) {
+    for (const name of toDrop) {
       await db.query(`DROP TABLE IF EXISTS ${quotedIdentifier(name)} CASCADE`);
     }
-    console.log('psiquikam-db: esquema heredado incompatible reconstruido (las tablas estaban vacías)');
+    console.log(
+      'psiquikam-db: tablas heredadas incompatibles (vacías) reconstruidas; ' +
+        'las tablas ajenas a la aplicación quedaron intactas',
+    );
   }
 
   /**

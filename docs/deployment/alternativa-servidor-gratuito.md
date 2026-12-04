@@ -23,7 +23,7 @@ Limitaciones esperadas de los niveles gratuitos (verifica los límites vigentes 
 
 El plan Free incluye 0,5 GB de almacenamiento y suspensión de cómputo inactivo: suficiente para evaluación personal prolongada.
 
-**Base con el esquema heredado de Flask/Alembic.** Si en esa base Neon ya ejecutaste antes la guía de preproducción (roles + migraciones Alembic), el arranque de la API lo detecta por la firma de la tabla `users` y reconstruye el esquema automáticamente **solo si todas las tablas de datos están vacías**; si hay una sola fila de datos, la API falla de forma controlada con instrucciones explícitas y no elimina nada. El arranque también se serializa entre instancias con `pg_advisory_lock` para evitar carreras de `CREATE TABLE` cuando dos arranques en frío coinciden.
+**Base con el esquema heredado de Flask/Alembic.** Si en esa base Neon ya ejecutaste antes la guía de preproducción (roles + migraciones Alembic), el arranque de la API lo detecta por la firma de la tabla `users` y lo reconstruye de forma quirúrgica: elimina solo las tablas que colisionan con el esquema del modo servidor (y el metadato `alembic_version`) **solo si están vacías**; el resto de tablas que haya en la base — datos tuyos ajenos a la aplicación, p. ej. `playing_with_neon` del tutorial de Neon — no se tocan en ningún caso. Si una tabla que colisiona contiene datos, la API falla de forma controlada con instrucciones explícitas y no elimina nada. El arranque también se serializa entre instancias con `pg_advisory_lock` para evitar carreras de `CREATE TABLE` cuando dos arranques en frío coinciden, y `/api/config` responde siempre (describe la configuración del despliegue, no la salud de la base).
 
 ## 3. Activar el modo servidor (Vercel)
 

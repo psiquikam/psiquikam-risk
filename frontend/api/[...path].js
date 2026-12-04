@@ -8,7 +8,8 @@
  *    sirve la API completa sin ningún otro servidor: cuentas (scrypt +
  *    tokens opacos), expediente con consentimiento explícito, validación de
  *    dominio y cálculo SCORE2-PURE. El esquema se auto-migra en el arranque.
- *    Implementación en ../server/router.js.
+ *    /api/config se responde en el borde (independiente de la salud de la
+ *    base). Implementación en ../server/router.js.
  *
  * 2. **Proxy a backend Flask propio (heredado):** con `BACKEND_ORIGIN` +
  *    `PSIQUIKAM_BACKEND_PROXY_SECRET` las solicitudes /api/v1/* se reenvían
@@ -153,6 +154,13 @@ export default async function handler(req, res) {
 
   // 1. Base de datos configurada: API serverless completa.
   if (process.env.DATABASE_URL) {
+    // /api/config describe la configuración del despliegue, no la salud de la
+    // base de datos: responde en el borde aunque el arranque del esquema no
+    // haya completado (p. ej. durante una reconstrucción controlada de
+    // esquema heredado) o la base esté suspendida.
+    if (pathname === '/api/config' && String(req.method || 'GET').toUpperCase() === 'GET') {
+      return respondJson(res, 200, { mode: 'server', app: 'psiquikam-risk', api: 'serverless-v1' });
+    }
     return getServerlessHandler()(req, res);
   }
 
