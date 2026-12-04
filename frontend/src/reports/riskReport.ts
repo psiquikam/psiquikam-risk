@@ -89,6 +89,8 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
   const educationDrivers = education.drivers.map((driver) => `<li><strong>${escapeHtml(driver.label)}</strong> · ${escapeHtml(driver.status)} · ${escapeHtml(driver.modifiable === null ? 'factor a favor' : driver.modifiable ? 'modificable' : 'no modificable')} — ${escapeHtml(driver.note)}</li>`).join('');
   const educationActions = education.actions.map((action) => `<li>${escapeHtml(action)}</li>`).join('');
   const educationCaution = education.caution.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+  const educationPlan = education.plan.map((recommendation) => `<li class="edu-rec"><strong>${escapeHtml(recommendation.title)}</strong><p>${escapeHtml(recommendation.why)}</p><ol class="edu-list">${recommendation.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol><p class="edu-rec-src">${escapeHtml(recommendation.source)}</p></li>`).join('');
+  const educationNutrition = education.nutrition.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
 
   return `<!doctype html>
 <html lang="es">
@@ -133,6 +135,11 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
     .edu-list{margin:6px 0 4px;padding-left:16px}
     .edu-list li{margin:5px 0;line-height:1.5}
     .edu-list strong{color:#29465d}
+    .edu-plan-list{margin:6px 0 2px;padding-left:0;list-style:none}
+    .edu-plan-list .edu-rec{margin:9px 0;padding:8px 11px;border:1px solid #dfe7ed;border-left:3px solid #14578b;border-radius:7px;break-inside:avoid}
+    .edu-plan-list .edu-rec>strong{display:block;color:#1d435e;font-size:11px;margin-bottom:4px}
+    .edu-plan-list .edu-rec p{margin:4px 0;font-size:10px;line-height:1.5;color:#3a5064}
+    .edu-rec-src{color:#6b8095;font-size:9px !important;line-height:1.45}
     .limitations{margin-top:12px;padding:12px 14px;background:#fff9eb;border-left:3px solid #c39236;font-size:9px;line-height:1.5;color:#5e4a2b;break-inside:avoid}
     .limitations p{margin:4px 0}.footer{display:flex;justify-content:space-between;gap:15px;margin-top:17px;padding-top:9px;border-top:1px solid #dce5eb;color:#718596;font-size:8px}
     @page{size:A4 portrait;margin:12mm}
@@ -170,13 +177,24 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
     <div class="model-box">
       <p>${escapeHtml(education.meaning)}</p>
       ${education.comparison ? `<p>${escapeHtml(education.comparison)}</p>` : ''}
+      <p><strong>${escapeHtml(education.frameworkHeading)}:</strong> ${escapeHtml(education.framework)}</p>
     </div>
     <h2>Factores que influyen y orientaciones educativas</h2>
     <div class="model-box">
       <p><strong>Factores que influyen en la estimación:</strong></p>
       <ul class="edu-list">${educationDrivers}</ul>
-      <p><strong>Qué puedes hacer (orientación educativa, no prescripción):</strong></p>
+      <p><strong>Primeros pasos con mayor impacto (resumen, no prescripción):</strong></p>
       <ol class="edu-list">${educationActions}</ol>
+    </div>
+    <h2>Recomendaciones profundas según el resultado</h2>
+    <div class="model-box">
+      <ul class="edu-plan-list">${educationPlan}</ul>
+    </div>
+    <h2>Alimentación para la salud cardiovascular</h2>
+    <div class="model-box">
+      <p>${escapeHtml(education.nutrition.intro)}</p>
+      <ul class="edu-list">${educationNutrition}</ul>
+      <p class="edu-rec-src">${escapeHtml(education.nutrition.source)}</p>
     </div>
     <h2>Variables y contexto registrados al calcular</h2>
     <dl class="data-grid">
