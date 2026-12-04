@@ -120,3 +120,17 @@
 .edu-caution ul{display:grid;gap:6px;margin:0;padding-left:19px;font-size:.81rem;line-height:1.52;color:#7c2d2d}
 .edu-caution li::marker{color:#b05252;font-weight:700}
 @media(max-width:640px){.edu-block{padding:13px 14px}.edu-driver-head{align-items:flex-start}}
+/* Plan profundo de recomendaciones (AHA 2021 · ESC 2021) */
+.edu-plan{display:grid;gap:11px}
+.edu-rec{display:grid;gap:7px;padding:12px 15px;border:1px solid #e2eaf0;border-left:3px solid #14578b;border-radius:9px;background:#fff}
+.edu-rec-title{font-size:.92rem;font-weight:800;color:#1d435e;letter-spacing:-.01em}
+.edu-rec-why{margin:0;font-size:.82rem;line-height:1.55;color:#3a5064}
+.edu-rec-steps{display:grid;gap:6px;margin:0;padding-left:19px;font-size:.81rem;line-height:1.55;color:#3a5064}
+.edu-rec-steps li::marker{color:#14578b;font-weight:700}
+.edu-rec-source{margin:2px 0 0;font-size:.68rem;line-height:1.45;color:#6b8095;border-top:1px dashed #e2eaf0;padding-top:6px}
+.edu-nutrition{display:grid;gap:8px;padding:12px 15px;border:1px solid #d3e3ed;border-radius:9px;background:#f0f6fa}
+.edu-nutrition p{margin:0;font-size:.82rem;line-height:1.58;color:#2c4a63}
+.edu-nutrition ul{display:grid;gap:7px;margin:0;padding-left:19px;font-size:.81rem;line-height:1.55;color:#2c4a63}
+.edu-nutrition li::marker{color:#14578b;font-weight:700}
+.edu-framework{padding:11px 14px;border:1px dashed #c9d8e2;border-radius:9px;background:#f7f9fb}
+.edu-framework p{margin:4px 0 0;font-size:.8rem;line-height:1.55;color:#43596c}
