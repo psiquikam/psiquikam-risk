@@ -119,13 +119,13 @@ const OBSERVATION_UNITS: Record<string, string[]> = {
 
 const EVENT_TYPES = new Set([
   'myocardial_infarction', 'ischemic_stroke', 'hemorrhagic_stroke',
-  'transient_ischemic_attack', 'peripheral_arterial_disease',
+  'transient_ischemic_attack', 'peripheral_artery_disease',
   'heart_failure', 'cardiac_arrest', 'other',
 ]);
 
 const CONDITION_CODES = new Set([
   'hypertension', 'diabetes_type_1', 'diabetes_type_2', 'chronic_kidney_disease',
-  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_arterial_disease', 'other',
+  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_artery_disease', 'other',
 ]);
 
 const OBSERVATION_SOURCES = new Set(['manual', 'laboratory_report_transcribed', 'device_recorded']);
@@ -134,7 +134,7 @@ const CONDITION_SOURCES = new Set(['self_reported', 'clinician_reported']);
 const SESSION_DAYS = 14;
 const RESET_TOKEN_MINUTES = 60;
 
-// ─── Utilidades ─────────────────────────────────────────────────────────
+// ─── Utilidades ──────────────────────────────────────────────────────────────────────────────────────────
 
 class LocalApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -191,7 +191,7 @@ async function recordAudit(userId: string, action: string, entityType: string, e
   await putRecord(STORES.auditEvents, event);
 }
 
-// ─── Sesión y autenticación ──────────────────────────────────────
+// ─── Sesión y autenticación ───────────────────────────────────────────────────────
 
 const SESSION_STORAGE_KEY = 'psiquikam.local-session';
 
@@ -288,7 +288,7 @@ async function destroySession(): Promise<void> {
   writeStoredSession(null);
 }
 
-// ─── Consentimientos de datos de salud ─────────────────────────────
+// ─── Consentimientos de datos de salud ──────────────────────────────
 
 async function healthConsentActive(userId: string): Promise<boolean> {
   const events = await getAllByUser<ConsentEventRecord>(STORES.consentEvents, userId);
@@ -303,7 +303,7 @@ async function requireHealthConsent(userId: string): Promise<void> {
   }
 }
 
-// ─── API de cuenta y expediente ─────────────────────────────────────────
+// ─── API de cuenta y expediente ─────────────────────────────────────────────────
 
 export const api = {
   async privacyNotice() {
@@ -620,6 +620,42 @@ export const api = {
     };
   },
 
+  /**
+   * Vaciar el expediente conservando la cuenta y el historial de
+   * consentimientos: elimina el perfil, las observaciones (incluidas las
+   * archivadas), las condiciones, los antecedentes y las estimaciones
+   * guardadas. Tras el vaciado, la carga guiada sintética vuelve a estar
+   * disponible porque el expediente regresa a su estado inicial.
+   */
+  async clearExpediente(): Promise<{ message: string; cleared: { profile: number; observations: number; health_conditions: number; cardiovascular_events: number; risk_calculations: number } }> {
+    const user = await requireUser();
+    await requireHealthConsent(user.id);
+    const [observations, conditions, events, calculations, profile] = await Promise.all([
+      getAllByUser<ObservationRecord>(STORES.observations, user.id),
+      getAllByUser<ConditionRecord>(STORES.conditions, user.id),
+      getAllByUser<CardiovascularEventRecord>(STORES.cardiovascularEvents, user.id),
+      getAllByUser<RiskCalculationRecord>(STORES.riskCalculations, user.id),
+      getRecord<ProfileRecord>(STORES.profiles, user.id),
+    ]);
+    await deleteAllByUser<ObservationRecord>(STORES.observations, user.id);
+    await deleteAllByUser<ConditionRecord>(STORES.conditions, user.id);
+    await deleteAllByUser<CardiovascularEventRecord>(STORES.cardiovascularEvents, user.id);
+    await deleteAllByUser<RiskCalculationRecord>(STORES.riskCalculations, user.id);
+    if (profile) await deleteRecord(STORES.profiles, user.id);
+    const cleared = {
+      profile: profile ? 1 : 0,
+      observations: observations.length,
+      health_conditions: conditions.length,
+      cardiovascular_events: events.length,
+      risk_calculations: calculations.length,
+    };
+    await recordAudit(user.id, 'expediente.cleared', 'expediente', user.id, cleared);
+    return {
+      message: 'El expediente quedó vacío. La cuenta y el consentimiento se conservan; puedes volver a cargar datos o el expediente sintético.',
+      cleared,
+    };
+  },
+
   async requestPasswordReset(email: string): Promise<{ message: string; reset_url?: string }> {
     const normalised = normaliseEmail(email);
     const users = await getAllRecordsByPredicate<UserRecord>(STORES.users, (user) => user.email === normalised);
@@ -706,7 +742,7 @@ export const api = {
   },
 };
 
-// ─── Cálculos de riesgo (SCORE2-PURE) ───────────────────────────────
+// ─── Cálculos de riesgo (SCORE2-PURE) ────────────────────────────────
 
 function profileJson(profile: ProfileRecord, events: CardiovascularEventRecord[]): ProfilePayload {
   return {
@@ -825,7 +861,7 @@ async function score2Eligibility(user: UserRecord): Promise<{ age: number; profi
     throw new LocalApiError('SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos', 'score2_secondary_prevention_not_supported');
   }
   const conditions = await getAllByUser<ConditionRecord>(STORES.conditions, user.id);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
+  const excluded = new Set(['coronary_artery_disease', 'peripheral_artery_disease', 'diabetes_type_1', 'diabetes_type_2']);
   if (conditions.some((condition) => excluded.has(condition.code))) {
     throw new LocalApiError('Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo', 'score2_secondary_prevention_not_supported');
   }
