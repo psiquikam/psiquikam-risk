@@ -119,7 +119,7 @@ const OBSERVATION_UNITS: Record<string, string[]> = {
 
 const EVENT_TYPES = new Set([
   'myocardial_infarction', 'ischemic_stroke', 'hemorrhagic_stroke',
-  'transient_ischemic_attack', 'peripheral_artery_disease',
+  'transient_ischemic_attack', 'peripheral_arterial_disease',
   'heart_failure', 'cardiac_arrest', 'other',
 ]);
 
@@ -134,7 +134,7 @@ const CONDITION_SOURCES = new Set(['self_reported', 'clinician_reported']);
 const SESSION_DAYS = 14;
 const RESET_TOKEN_MINUTES = 60;
 
-// ─── Utilidades ──────────────────────────────────────────────────────────────────────────────────────────
+// ─── Utilidades ─────────────────────────────────────────────────────────
 
 class LocalApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -191,7 +191,7 @@ async function recordAudit(userId: string, action: string, entityType: string, e
   await putRecord(STORES.auditEvents, event);
 }
 
-// ─── Sesión y autenticación ───────────────────────────────────────────────────────
+// ─── Sesión y autenticación ──────────────────────────────────────
 
 const SESSION_STORAGE_KEY = 'psiquikam.local-session';
 
@@ -288,7 +288,7 @@ async function destroySession(): Promise<void> {
   writeStoredSession(null);
 }
 
-// ─── Consentimientos de datos de salud ──────────────────────────────
+// ─── Consentimientos de datos de salud ─────────────────────────────
 
 async function healthConsentActive(userId: string): Promise<boolean> {
   const events = await getAllByUser<ConsentEventRecord>(STORES.consentEvents, userId);
@@ -303,7 +303,7 @@ async function requireHealthConsent(userId: string): Promise<void> {
   }
 }
 
-// ─── API de cuenta y expediente ─────────────────────────────────────────────────
+// ─── API de cuenta y expediente ─────────────────────────────────────────
 
 export const api = {
   async privacyNotice() {
@@ -742,7 +742,7 @@ export const api = {
   },
 };
 
-// ─── Cálculos de riesgo (SCORE2-PURE) ────────────────────────────────
+// ─── Cálculos de riesgo (SCORE2-PURE) ───────────────────────────────
 
 function profileJson(profile: ProfileRecord, events: CardiovascularEventRecord[]): ProfilePayload {
   return {
@@ -861,7 +861,7 @@ async function score2Eligibility(user: UserRecord): Promise<{ age: number; profi
     throw new LocalApiError('SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos', 'score2_secondary_prevention_not_supported');
   }
   const conditions = await getAllByUser<ConditionRecord>(STORES.conditions, user.id);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_artery_disease', 'diabetes_type_1', 'diabetes_type_2']);
+  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
   if (conditions.some((condition) => excluded.has(condition.code))) {
     throw new LocalApiError('Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo', 'score2_secondary_prevention_not_supported');
   }
