@@ -128,7 +128,7 @@ function riskCalculationJson(row) {
   };
 }
 
-// ─── Manejadores ─────────────────────────────────────────────────────────────
+// ─── Manejadores ────────────────────────────────────────────────────────
 
 async function getConfig({ res }) {
   sendJson(res, 200, { mode: 'server', app: 'psiquikam-risk', api: 'serverless-v1' });
@@ -653,7 +653,7 @@ async function calculateScore2({ db, req, res }) {
   }
   const { rows: conditionRows } = await db.query('SELECT code FROM health_conditions WHERE user_id = $1', [auth.userId]);
   const codes = conditionRows.map((row) => row.code);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_artery_disease', 'diabetes_type_1', 'diabetes_type_2']);
+  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
   if (codes.some((code) => excluded.has(code))) {
     throw eligibilityError('score2_secondary_prevention_not_supported', 'Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo');
   }
@@ -789,7 +789,7 @@ async function deleteAccount({ db, req, res }) {
   sendJson(res, 200, { message: 'La cuenta y todos los datos asociados fueron eliminados del servidor.' });
 }
 
-// ─── Enrutado ─────────────────────────────────────────────────────────────
+// ─── Enrutado ───────────────────────────────────────────────────────────
 
 const ROUTES = [
   ['GET', /^\/api\/config\/?$/, getConfig],
