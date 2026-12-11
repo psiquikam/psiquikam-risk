@@ -125,7 +125,7 @@ const EVENT_TYPES = new Set([
 
 const CONDITION_CODES = new Set([
   'hypertension', 'diabetes_type_1', 'diabetes_type_2', 'chronic_kidney_disease',
-  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_artery_disease', 'other',
+  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_arterial_disease', 'other',
 ]);
 
 const OBSERVATION_SOURCES = new Set(['manual', 'laboratory_report_transcribed', 'device_recorded']);
