@@ -13,7 +13,9 @@
  *    observaciones → condiciones → cálculo SCORE2 dorado → historial →
  *    antecedentes y exclusiones → datos sintéticos → aislamiento entre
  *    cuentas → restablecimiento de contraseña (revoca sesiones) →
- *    retiro de consentimiento → eliminación completa de la cuenta.
+ *    retiro de consentimiento → vaciado del expediente conservando la
+ *    cuenta y el consentimiento (y recarga sintética posterior) →
+ *    eliminación completa de la cuenta.
  * 3. Seguridad: CSRF obligatorio en mutaciones, contraseñas con scrypt,
  *    tokens opacos guardados como SHA-256, sesiones revocables.
  *
@@ -403,6 +405,29 @@ assert.ok(Number(counts.rows[0].audit_total) > 0, 'la auditoría de Bruno se con
 ok('eliminación en cascada verificada en la base de datos');
 const brunoReLogin = await expectStatus(await call('POST', '/api/v1/auth/login', { body: { email: 'bruno@ejemplo.co', password: 'otra-clave-segura-12' } }), 200, 'Bruno puede iniciar sesión tras la eliminación de Ana');
 await expectStatus(await call('GET', '/api/v1/me', { token: brunoReLogin.access_token }), 200, 'la cuenta de Bruno no fue afectada');
+
+// Vaciado del expediente: elimina los datos de salud, conserva cuenta y consentimiento
+const brunoSession3 = await loginAs('reautenticación de Bruno', 'bruno@ejemplo.co', 'otra-clave-segura-12');
+await expectStatus(await call('DELETE', '/api/v1/me/expediente', { token: brunoSession3.token }), 403, 'vaciado sin cabecera CSRF → 403');
+const cleared = await expectStatus(await call('DELETE', '/api/v1/me/expediente', { token: brunoSession3.token, csrf: brunoSession3.csrf }), 200, 'expediente de Bruno vaciado');
+assert.equal(cleared.cleared.observations, 9, 'se eliminaron las 9 observaciones (sintéticas)');
+assert.equal(cleared.cleared.health_conditions, 1, 'se eliminó la condición sintética');
+assert.equal(cleared.cleared.profile, 1, 'se eliminó el perfil sintético');
+assert.equal(cleared.cleared.risk_calculations, 1, 'se eliminó el cálculo guardado');
+assert.equal(cleared.cleared.cardiovascular_events, 0, 'no había antecedentes que eliminar');
+ok('recuentos del vaciado correctos (perfil, 9 observaciones, 1 condición, 1 cálculo)');
+const afterClearObs = await expectStatus(await call('GET', '/api/v1/me/observations', { token: brunoSession3.token }), 200, 'observaciones vacías tras el vaciado');
+assert.equal(afterClearObs.items.length, 0);
+const afterClearProfile = await expectStatus(await call('GET', '/api/v1/me/profile', { token: brunoSession3.token }), 200, 'perfil inexistente tras el vaciado');
+assert.equal(afterClearProfile.exists, false);
+const afterClearHistory = await expectStatus(await call('GET', '/api/v1/me/risk-calculations', { token: brunoSession3.token }), 200, 'historial vacío tras el vaciado');
+assert.equal(afterClearHistory.items.length, 0);
+const afterClearConsents = await expectStatus(await call('GET', '/api/v1/me/consents', { token: brunoSession3.token }), 200, 'consentimiento conservado tras el vaciado');
+assert.equal(afterClearConsents.active, true);
+await expectStatus(await call('GET', '/api/v1/me', { token: brunoSession3.token }), 200, 'la cuenta sigue operativa tras el vaciado');
+const reseed = await expectStatus(await call('POST', '/api/v1/me/demo-data/seed', { token: brunoSession3.token, csrf: brunoSession3.csrf, body: {} }), 201, 'recarga sintética disponible tras vaciar');
+assert.equal(reseed.observations_created, 9);
+await expectStatus(await call('DELETE', '/api/v1/me/expediente', { cookieHeader: cookieHeader(brunoSession3.cookies), csrf: brunoSession3.csrf }), 401, 'vaciado con cookie pero sin token Bearer → 401 (la cookie de refresco no autoriza mutaciones)');
 
 console.log(`\nE2E completadas: ${passed} comprobaciones superadas.`);
 process.exit(0);

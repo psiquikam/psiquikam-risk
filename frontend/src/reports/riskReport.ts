@@ -227,19 +227,51 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
       <ul class="edu-list">${educationCaution}</ul>
       <p>El modelo y su recalibración deben someterse a validación clínica, estadística y de software independiente antes de cualquier uso asistencial. Utilice únicamente datos sintéticos en esta versión.</p>
     </div>
-    <footer class="footer"><span>Psiquikam Risk · Informe generado desde la instantánea del cálculo</span><span>Versión de aplicación 0.6.0-dev · Página destinada a demostración</span></footer>
+    <footer class="footer"><span>Psiquikam Risk · Informe generado desde la instantánea del cálculo</span><span>Versión de aplicación 0.7.0-dev · Página destinada a demostración</span></footer>
   </main>
+  <script>
+    // Cableado embebido: funciona en la pestaña abierta, en el archivo
+    // descargado y sin depender de la ventana que originó el informe.
+    (function () {
+      var button = document.getElementById('print-report');
+      if (button) button.addEventListener('click', function () { window.print(); });
+    })();
+  </script>
 </body>
 </html>`;
 }
 
-export function openRiskReportWindow(calculation: RiskCalculation): boolean {
-  const reportWindow = window.open('', '_blank');
-  if (!reportWindow) return false;
-  reportWindow.document.open();
-  reportWindow.document.write(buildRiskReportHtml(calculation));
-  reportWindow.document.close();
-  reportWindow.document.getElementById('print-report')?.addEventListener('click', () => reportWindow.print());
-  reportWindow.opener = null;
-  return true;
+export type RiskReportOutcome = 'opened' | 'downloaded';
+
+/**
+ * Abre el informe en una pestaña nueva a partir de una URL de objeto (blob).
+ *
+ * El blob evita document.write sobre about:blank —frágil y bloqueado por
+ * varios navegadores móviles— y mantiene el informe como documento normal,
+ * con su título y su botón de impresión. Si el navegador bloquea la ventana
+ * emergente, el informe se entrega como descarga directa en HTML imprimible:
+ * la acción nunca queda sin efecto visible. La URL del objeto se libera
+ * después de un margen holgado para no interrumpir la carga.
+ */
+export function openRiskReportWindow(calculation: RiskCalculation): RiskReportOutcome {
+  const html = buildRiskReportHtml(calculation);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  // Sin la característica «noopener» en la llamada: con ella window.open
+  // devuelve null y no habría forma de distinguir el bloqueo. El opener se
+  // corta manualmente después de obtener la referencia.
+  const reportWindow = window.open(url, '_blank');
+  if (reportWindow) {
+    try { reportWindow.opener = null; } catch { /* El navegador ya lo cortó. */ }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return 'opened';
+  }
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `informe-psiquikam-risk-${calculation.id.slice(0, 8)}.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return 'downloaded';
 }
