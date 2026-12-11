@@ -120,6 +120,9 @@ export default function App() {
   const [resetPassword, setResetPassword] = useState('');
   const [resetUrl, setResetUrl] = useState('');
   const [policyOpen, setPolicyOpen] = useState(false);
+  // Incrementa con cada vaciado del expediente: fuerza que la calculadora
+  // recargue su historial interno (que vive en el estado del componente).
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
 
   const currentUnits = observationOptions[observationCode].unit;
 
@@ -149,9 +152,14 @@ export default function App() {
         return;
       }
       try {
-        const publicNoticeResult = await api.privacyNotice();
-        if (active) setPublicNotice(publicNoticeResult);
-        const hasSession = getAccessToken() || await refreshSession();
+        // El aviso público y la recuperación de sesión se consultan en
+        // paralelo: un fallo del aviso no impide entrar a un expediente activo
+        // y el arranque necesita un viaje de red menos.
+        const [publicNoticeResult, hasSession] = await Promise.all([
+          api.privacyNotice().catch(() => null),
+          (async () => getAccessToken() || await refreshSession())(),
+        ]);
+        if (publicNoticeResult && active) setPublicNotice(publicNoticeResult);
         if (hasSession && active) await loadWorkspace();
       } catch {
         if (active) setUser(null);
@@ -255,6 +263,19 @@ export default function App() {
       const result = await api.seedDemoWorkspace();
       await loadHealthData();
       setMessage(`${result.message} Se crearon ${result.observations_created} observaciones y ${result.conditions_created} condición declarada.`);
+    } catch (err) { setError(getError(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function clearWorkspace() {
+    const scope = isServerMode() ? 'del servidor' : 'de este navegador';
+    if (!window.confirm(`¿Vaciar el expediente? Se eliminarán ${scope} el perfil, las observaciones, las condiciones, los antecedentes y las estimaciones guardadas. La cuenta y el consentimiento se conservan y podrás volver a cargar datos o el expediente sintético.`)) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api.clearExpediente();
+      setProfile(blankProfile); setProfileExists(false); setObservations([]); setEventList([]); setConditions([]); setConditionStatusDrafts({}); setCareRoute('primary_prevention_tracking');
+      setWorkspaceRevision((revision) => revision + 1);
+      setMessage(`${result.message} Se eliminaron ${result.cleared.observations} observaciones, ${result.cleared.health_conditions} condiciones, ${result.cleared.cardiovascular_events} antecedentes y ${result.cleared.risk_calculations} estimaciones${result.cleared.profile > 0 ? ', además del perfil' : ''}.`);
     } catch (err) { setError(getError(err)); }
     finally { setBusy(false); }
   }
@@ -411,7 +432,7 @@ export default function App() {
 
   const groupedObservations = useMemo(() => observations.slice().sort((a, b) => b.observed_at.localeCompare(a.observed_at)), [observations]);
 
-  if (loading) return <main className="loading-screen"><div className="spinner"/><p>Iniciando Psiquikam Risk…</p></main>;
+  if (loading) return <main className="loading-screen"><div className="spinner"/><p>Iniciando Psiquikam Risk…</p><p className="muted small">{isServerMode() ? 'Conectando con el servidor: la primera consulta tras una pausa puede tardar unos segundos mientras la base de datos se activa.' : 'Preparando el almacenamiento local del navegador.'}</p></main>;
 
   if (isVerifyPath) {
     return <main className="auth-shell"><section className="auth-card"><Brand/><h1>Verificación de cuenta</h1><Feedback message={message} error={error}/><a href="/">Volver al inicio</a></section></main>;
@@ -442,7 +463,8 @@ export default function App() {
       {resetUrl && <p className="reset-link"><a href={resetUrl}>Abrir el enlace de restablecimiento generado en este navegador</a></p>}
       <div className="auth-links"><button className="link-button" onClick={() => {setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMessage(''); setResetUrl('');}}>{mode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button>
         <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button>
-        {mode === 'login' && <><button className="link-button" onClick={() => void handleResendVerification()} disabled={busy}>Reenviar verificación</button><button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setResetUrl(result.reset_url || ''); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button></>}</div>
+        {mode === 'login' && <><button className="link-button" onClick={() => void handleResendVerification()} disabled={busy}>Reenviar verificación</button><button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setResetUrl(result.reset_url || ''); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button></>}
+      </div>
     </section>
     {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}
     </main>;
@@ -473,7 +495,7 @@ export default function App() {
       {!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0 && <section className="panel demo-seed-panel" id="demo-data">
         <div><p className="eyebrow">CARGA GUIADA · DATOS SINTÉTICOS</p><h2>Preparar expediente sintético</h2></div>
         <p>Agrega un perfil ficticio de 55 años, hipertensión primaria declarada y nueve observaciones de presión sistólica, colesterol total y HDL en tres fechas. No agrega eventos cardiovasculares ni calcula el riesgo automáticamente.</p>
-        <p className="muted small">Carga un expediente ficticio para explorar la aplicación sin datos personales. Solo funciona si el expediente está vacío; no modifica ni combina información existente.</p>
+        <p className="muted small">Carga un expediente ficticio para explorar la aplicación sin datos personales. Solo funciona si el expediente está vacío; no modifica ni combina información existente. Cuando quieras retirarlo, usa «Vaciar expediente» en las acciones de privacidad: no necesitas eliminar la cuenta.</p>
         <button type="button" className="secondary" disabled={busy} onClick={() => void seedDemoWorkspace()}>Cargar expediente sintético elegible</button>
       </section>}
       <section className="panel route-panel"><div><p className="eyebrow">RUTA INFORMATIVA</p><h2>{careRoute === 'cardiovascular_history_review' ? 'Seguimiento de antecedentes declarados' : 'Registro de prevención primaria'}</h2><p className="muted">{careRoute === 'cardiovascular_history_review' ? 'Se registró al menos un antecedente cardiovascular. Esta ruta impide tratar el perfil como una persona sin antecedentes; no establece un diagnóstico.' : 'No se ha registrado un evento cardiovascular en el expediente. Esta condición no confirma ausencia de enfermedad.'}</p></div><span className="route-icon">{careRoute === 'cardiovascular_history_review' ? '↗' : '＋'}</span></section>
@@ -492,6 +514,7 @@ export default function App() {
         events={eventList}
         conditions={conditions}
         busy={busy}
+        revision={workspaceRevision}
       />
       <div className="grid-two">
         <section className="panel" id="profile"><h2>Perfil cardiovascular</h2><form className="stack" onSubmit={saveProfile}>
@@ -541,7 +564,8 @@ export default function App() {
         <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente {isServerMode() ? 'en el servidor' : 'en el propio navegador'} al calcular.</p>
       </section>
       <ObservationTrendChart observations={observations} />
-      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode() ? 'Los datos permanecen en la base de datos hasta que los elimines.' : 'Los datos permanecen en este navegador hasta que los elimines.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
+      <section className="privacy-actions"><div><strong>Vaciar el expediente</strong><p className="muted small">Elimina {isServerMode() ? 'del servidor' : 'de este navegador'} el perfil, las observaciones, las condiciones, los antecedentes y las estimaciones guardadas, incluido el expediente sintético. La cuenta y el consentimiento se conservan; podrás volver a cargar datos o el expediente sintético.</p></div><button className="danger-outline" disabled={busy || (!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0)} onClick={() => void clearWorkspace()}>Vaciar expediente</button></section>
+      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode() ? 'Los datos permanecen en la base de datos hasta que vacíes el expediente o elimines la cuenta.' : 'Los datos permanecen en este navegador hasta que vacíes el expediente o elimines la cuenta.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
       <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">{isServerMode() ? 'Elimina del servidor la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos y auditoría). La acción no se puede deshacer.' : 'Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
     </>}
     {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}

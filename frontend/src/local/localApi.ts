@@ -620,6 +620,42 @@ export const api = {
     };
   },
 
+  /**
+   * Vaciar el expediente conservando la cuenta y el historial de
+   * consentimientos: elimina el perfil, las observaciones (incluidas las
+   * archivadas), las condiciones, los antecedentes y las estimaciones
+   * guardadas. Tras el vaciado, la carga guiada sintética vuelve a estar
+   * disponible porque el expediente regresa a su estado inicial.
+   */
+  async clearExpediente(): Promise<{ message: string; cleared: { profile: number; observations: number; health_conditions: number; cardiovascular_events: number; risk_calculations: number } }> {
+    const user = await requireUser();
+    await requireHealthConsent(user.id);
+    const [observations, conditions, events, calculations, profile] = await Promise.all([
+      getAllByUser<ObservationRecord>(STORES.observations, user.id),
+      getAllByUser<ConditionRecord>(STORES.conditions, user.id),
+      getAllByUser<CardiovascularEventRecord>(STORES.cardiovascularEvents, user.id),
+      getAllByUser<RiskCalculationRecord>(STORES.riskCalculations, user.id),
+      getRecord<ProfileRecord>(STORES.profiles, user.id),
+    ]);
+    await deleteAllByUser<ObservationRecord>(STORES.observations, user.id);
+    await deleteAllByUser<ConditionRecord>(STORES.conditions, user.id);
+    await deleteAllByUser<CardiovascularEventRecord>(STORES.cardiovascularEvents, user.id);
+    await deleteAllByUser<RiskCalculationRecord>(STORES.riskCalculations, user.id);
+    if (profile) await deleteRecord(STORES.profiles, user.id);
+    const cleared = {
+      profile: profile ? 1 : 0,
+      observations: observations.length,
+      health_conditions: conditions.length,
+      cardiovascular_events: events.length,
+      risk_calculations: calculations.length,
+    };
+    await recordAudit(user.id, 'expediente.cleared', 'expediente', user.id, cleared);
+    return {
+      message: 'El expediente quedó vacío. La cuenta y el consentimiento se conservan; puedes volver a cargar datos o el expediente sintético.',
+      cleared,
+    };
+  },
+
   async requestPasswordReset(email: string): Promise<{ message: string; reset_url?: string }> {
     const normalised = normaliseEmail(email);
     const users = await getAllRecordsByPredicate<UserRecord>(STORES.users, (user) => user.email === normalised);

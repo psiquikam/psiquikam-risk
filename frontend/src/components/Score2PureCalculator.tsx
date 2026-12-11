@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { riskApi, isServerMode } from '../api';
 import { openRiskReportWindow } from '../reports/riskReport';
@@ -24,6 +24,8 @@ type Props = {
   events: EventRecord[];
   conditions: HealthCondition[];
   busy: boolean;
+  /** Cambia con cada vaciado del expediente: recarga el historial interno. */
+  revision: number;
 };
 
 function sortedObservations(items: Observation[], code: string, units: string[]): Observation[] {
@@ -88,7 +90,7 @@ function MeasurementSourceSelect({
   </label>;
 }
 
-export default function Score2PureCalculator({ profile, observations, events, conditions, busy: appBusy }: Props) {
+export default function Score2PureCalculator({ profile, observations, events, conditions, busy: appBusy, revision }: Props) {
   const [systolic, setSystolic] = useState('');
   const [total, setTotal] = useState('');
   const [totalUnit, setTotalUnit] = useState<'mg/dL' | 'mmol/L'>('mg/dL');
@@ -103,6 +105,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<RiskCalculation[]>([]);
   const [latestResult, setLatestResult] = useState<RiskCalculation | null>(null);
+  const resultAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const measurementOptions = useMemo<MeasurementOptions>(() => ({
     systolic_bp_mmhg: sortedObservations(observations, 'systolic_blood_pressure', ['mmHg']),
@@ -140,13 +143,15 @@ export default function Score2PureCalculator({ profile, observations, events, co
       .then((result) => {
         if (!active) return;
         setHistory(result.items);
-        setLatestResult((current) => current ?? result.items[0] ?? null);
+        // En cada revisión (montaje o vaciado del expediente) la estimación
+        // mostrada vuelve a ser la más reciente, o ninguna si quedó vacío.
+        setLatestResult(result.items[0] ?? null);
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'No fue posible cargar el historial.');
       });
     return () => { active = false; };
-  }, []);
+  }, [revision]);
 
   const age = useMemo(() => {
     if (!profile.date_of_birth) return null;
@@ -181,6 +186,20 @@ export default function Score2PureCalculator({ profile, observations, events, co
     priorCvd ? 'Se registró un antecedente cardiovascular; este modelo es de prevención primaria.' : '',
   ].filter(Boolean);
 
+  /**
+   * Muestra una estimación del historial y lleva la vista hasta el resultado:
+   * sin este desplazamiento el botón parece no hacer nada porque el panel
+   * queda muy por encima de la tabla del historial.
+   */
+  function showResult(item: RiskCalculation) {
+    setLatestResult(item);
+    setError('');
+    setMessage(`Mostrando la estimación calculada el ${formatDate(item.computed_at)}.`);
+    window.setTimeout(() => {
+      resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 90);
+  }
+
   async function calculate(event: FormEvent) {
     event.preventDefault();
     setSubmitting(true);
@@ -205,6 +224,9 @@ export default function Score2PureCalculator({ profile, observations, events, co
       setLatestResult(result.calculation);
       setHistory((current) => [result.calculation, ...current.filter((item) => item.id !== result.calculation.id)]);
       setMessage('Estimación calculada y guardada con trazabilidad de las mediciones utilizadas.');
+      window.setTimeout(() => {
+        resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 90);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No fue posible calcular el riesgo.');
     } finally {
@@ -328,7 +350,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
     {message && <div className="feedback success" role="status">{message}</div>}
     {error && <div className="feedback failure" role="alert">{error}</div>}
 
-    {latestResult && <>
+    {latestResult && <div ref={resultAnchorRef} className="score2-result-anchor" key={latestResult.id}>
       <p className="score2-saved-note muted small">El resultado mostrado es una estimación guardada. Conserva los datos y la procedencia de las mediciones utilizados en la fecha del cálculo; los campos del formulario pueden reflejar mediciones o respuestas diferentes y no modifican este registro.</p>
       <div className="score2-result" aria-live="polite">
         <div>
@@ -351,7 +373,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
         <strong>Procedencia de variables utilizadas en esta estimación</strong>
         {originFields.map(([label, field, source]) => <div key={field}><span>{label}</span><span>{sourceSummary(source)}</span></div>)}
       </div>
-    </>}
+    </div>}
 
     <div className="score2-disclaimer">
       <strong>Interpretación y limitaciones</strong>
@@ -366,7 +388,11 @@ export default function Score2PureCalculator({ profile, observations, events, co
         <button type="button" className="secondary small-button" onClick={exportHistoryCsv} disabled={history.length === 0}>Descargar historial CSV</button>
         <button type="button" className="secondary small-button" onClick={() => {
           if (!latestResult) return;
-          setError(openRiskReportWindow(latestResult) ? '' : 'El navegador bloqueó la ventana del informe. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.');
+          const outcome = openRiskReportWindow(latestResult);
+          setError('');
+          setMessage(outcome === 'opened'
+            ? 'Informe abierto en una pestaña nueva. Usa el botón «Imprimir / Guardar como PDF» del informe para generar el archivo PDF.'
+            : 'El navegador bloqueó la pestaña nueva: se descargó el informe HTML imprimible. Ábrelo y usa «Imprimir / Guardar como PDF» para generar el archivo PDF.');
         }} disabled={!latestResult}>Generar informe PDF</button>
       </div>
       {history.length === 0 ? <p className="muted small">Todavía no hay cálculos guardados.</p> : <div className="table-wrap"><table>
@@ -374,7 +400,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
         <tbody>{history.map((item) => <tr key={item.id}>
           <td>{formatDate(item.computed_at)}</td><td><strong>{formatPercent(item.risk_percent)}%</strong></td>
           <td>{item.model_code} v{item.model_version}</td><td>{item.inputs.age_years}</td>
-          <td><button type="button" className="link-button" onClick={() => setLatestResult(item)} aria-label={`Ver resultado del ${formatDate(item.computed_at)}`}>Ver resultado</button></td>
+          <td><button type="button" className="link-button" onClick={() => showResult(item)} aria-label={`Ver resultado del ${formatDate(item.computed_at)}`}>Ver resultado</button></td>
         </tr>)}</tbody>
       </table></div>}
     </div>
