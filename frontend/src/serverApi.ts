@@ -112,6 +112,8 @@ export const api = {
   updateConditionStatus: (id: string, status: HealthConditionStatus) => request<void>(`/api/v1/me/conditions/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   requestPasswordReset: (email: string) => request<{ message: string; reset_url?: string }>('/api/v1/auth/request-password-reset', { method: 'POST', body: JSON.stringify({ email }) }, false),
   resetPassword: (token: string, new_password: string) => request<{ message: string }>('/api/v1/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, new_password }) }, false),
+  /** Vacía el expediente conservando la cuenta y el consentimiento (par con el modo local). */
+  clearExpediente: () => request<{ message: string; cleared: { profile: number; observations: number; health_conditions: number; cardiovascular_events: number; risk_calculations: number } }>('/api/v1/me/expediente', { method: 'DELETE' }),
   /** Derecho de supresión: elimina del servidor la cuenta y todo el expediente. */
   deleteAccount: () => request<{ message: string }>('/api/v1/me/account', { method: 'DELETE' }),
   /** La exportación JSON completa del expediente no tiene endpoint en el servidor; usa la exportación CSV. */
