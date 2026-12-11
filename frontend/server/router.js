@@ -128,7 +128,7 @@ function riskCalculationJson(row) {
   };
 }
 
-// ─── Manejadores ────────────────────────────────────────────────────────
+// ─── Manejadores ─────────────────────────────────────────────────────────────
 
 async function getConfig({ res }) {
   sendJson(res, 200, { mode: 'server', app: 'psiquikam-risk', api: 'serverless-v1' });
@@ -653,7 +653,7 @@ async function calculateScore2({ db, req, res }) {
   }
   const { rows: conditionRows } = await db.query('SELECT code FROM health_conditions WHERE user_id = $1', [auth.userId]);
   const codes = conditionRows.map((row) => row.code);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
+  const excluded = new Set(['coronary_artery_disease', 'peripheral_artery_disease', 'diabetes_type_1', 'diabetes_type_2']);
   if (codes.some((code) => excluded.has(code))) {
     throw eligibilityError('score2_secondary_prevention_not_supported', 'Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo');
   }
@@ -728,6 +728,48 @@ async function riskHistory({ db, req, res }) {
   sendJson(res, 200, { items: rows.map(riskCalculationJson) });
 }
 
+/**
+ * Vaciar el expediente conservando la cuenta y el historial de consentimientos.
+ *
+ * Elimina en una sola transacción el perfil, las observaciones (incluidas las
+ * archivadas), las condiciones, los antecedentes y las estimaciones guardadas.
+ * La cuenta, las sesiones y los consentimientos quedan intactos, y la
+ * auditoría registra la acción con el recuento eliminado (sin copiar valores
+ * clínicos). Tras el vaciado, el expediente vuelve a estar en su estado
+ * inicial: la carga guiada sintética vuelve a estar disponible.
+ */
+async function clearExpediente({ db, req, res }) {
+  const auth = await authenticate(db, req, { csrf: true });
+  await requireHealthConsent(db, auth.userId);
+  const cleared = await db.withTransaction(async (tx) => {
+    // El recuento se toma antes de borrar: respalda el mensaje de la interfaz
+    // y el registro de auditoría con un único pase por tabla.
+    const counts = {};
+    for (const [key, table] of [
+      ['observations', 'observations'],
+      ['health_conditions', 'health_conditions'],
+      ['cardiovascular_events', 'cardiovascular_events'],
+      ['risk_calculations', 'risk_calculations'],
+    ]) {
+      const { rows } = await tx.query(`SELECT count(*) AS n FROM ${table} WHERE user_id = $1`, [auth.userId]);
+      counts[key] = Number(rows[0].n);
+    }
+    const { rows: profileRows } = await tx.query('SELECT user_id FROM user_profiles WHERE user_id = $1', [auth.userId]);
+    counts.profile = profileRows.length;
+    await tx.query('DELETE FROM observations WHERE user_id = $1', [auth.userId]);
+    await tx.query('DELETE FROM health_conditions WHERE user_id = $1', [auth.userId]);
+    await tx.query('DELETE FROM cardiovascular_events WHERE user_id = $1', [auth.userId]);
+    await tx.query('DELETE FROM risk_calculations WHERE user_id = $1', [auth.userId]);
+    await tx.query('DELETE FROM user_profiles WHERE user_id = $1', [auth.userId]);
+    return counts;
+  });
+  await recordAudit(db, auth.userId, 'expediente.cleared', 'expediente', auth.userId, cleared);
+  sendJson(res, 200, {
+    message: 'El expediente quedó vacío. La cuenta y el consentimiento se conservan; puedes volver a cargar datos o el expediente sintético.',
+    cleared,
+  });
+}
+
 async function deleteAccount({ db, req, res }) {
   const auth = await authenticate(db, req, { csrf: true });
   await db.withTransaction(async (tx) => {
@@ -747,7 +789,7 @@ async function deleteAccount({ db, req, res }) {
   sendJson(res, 200, { message: 'La cuenta y todos los datos asociados fueron eliminados del servidor.' });
 }
 
-// ─── Enrutado ───────────────────────────────────────────────────────────
+// ─── Enrutado ─────────────────────────────────────────────────────────────
 
 const ROUTES = [
   ['GET', /^\/api\/config\/?$/, getConfig],
@@ -774,6 +816,7 @@ const ROUTES = [
   ['GET', /^\/api\/v1\/me\/conditions\/?$/, listConditions],
   ['POST', /^\/api\/v1\/me\/conditions\/?$/, addCondition],
   ['PATCH', /^\/api\/v1\/me\/conditions\/([^/]+)\/?$/, updateConditionStatus],
+  ['DELETE', /^\/api\/v1\/me\/expediente\/?$/, clearExpediente],
   ['POST', /^\/api\/v1\/me\/demo-data\/seed\/?$/, seedDemoWorkspace],
   ['POST', /^\/api\/v1\/me\/risk-calculations\/?$/, calculateScore2],
   ['GET', /^\/api\/v1\/me\/risk-calculations\/?$/, riskHistory],
