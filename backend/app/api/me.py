@@ -46,8 +46,11 @@ def _score2_eligibility(profile: UserProfile | None, user_id: uuid.UUID):
         return None, api_error(422, "score2_age_outside_range", "SCORE2-PURE está delimitado a personas de 40 a 69 años")
     if profile.sex_for_reference_model not in {"female", "male"}:
         return None, api_error(422, "score2_sex_required", "Seleccione sexo femenino o masculino para la referencia del modelo")
-    if profile.has_hypertension_diagnosis is not True or profile.hypertension_type != "primary":
-        return None, api_error(422, "score2_primary_hypertension_required", "Esta versión requiere diagnóstico declarado de hipertensión arterial primaria; no se aplica a hipertensión secundaria o de tipo desconocido")
+    # Cualquier tipo de hipertensión declarada (primaria, secundaria o en estudio)
+    # permite calcular: la estimación usa los factores registrados y la interfaz
+    # añade las advertencias correspondientes al tipo declarado.
+    if profile.has_hypertension_diagnosis is not True:
+        return None, api_error(422, "score2_hypertension_required", "Se requiere diagnóstico declarado de hipertensión arterial (primaria, secundaria o en estudio) para usar este modelo")
     if profile.has_diabetes_diagnosis is not False:
         return None, api_error(422, "score2_diabetes_not_supported", "SCORE2 no debe aplicarse a personas con diabetes; confirme que no existe este diagnóstico")
     if profile.smoking_status not in {"never", "former", "current"}:
@@ -61,33 +64,35 @@ def _score2_eligibility(profile: UserProfile | None, user_id: uuid.UUID):
         .where(CardiovascularEvent.user_id == user_id)
         .limit(1)
     )
-    if prior_event is not None:
-        return None, api_error(422, "score2_secondary_prevention_not_supported", "SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos")
 
-    excluded_conditions = {
-        "coronary_artery_disease", "peripheral_artery_disease",
-        "diabetes_type_1", "diabetes_type_2",
-    }
-    prior_condition = g.db.scalar(
-        select(HealthCondition.id).where(
-            HealthCondition.user_id == user_id,
-            HealthCondition.code.in_(excluded_conditions),
-        ).limit(1)
-    )
-    if prior_condition is not None:
-        return None, api_error(422, "score2_secondary_prevention_not_supported", "Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo")
+    declared_conditions = set(g.db.scalars(
+        select(HealthCondition.code).where(HealthCondition.user_id == user_id)
+    ).all())
 
-    ckd_condition = g.db.scalar(
-        select(HealthCondition.id).where(
-            HealthCondition.user_id == user_id,
-            HealthCondition.code == "chronic_kidney_disease",
-        ).limit(1)
+    # La diabetes declarada como condición sigue excluida: SCORE2 no es el
+    # modelo de riesgo para personas con diabetes.
+    if declared_conditions & {"diabetes_type_1", "diabetes_type_2"}:
+        return None, api_error(422, "score2_diabetes_not_supported", "SCORE2 no debe aplicarse a personas con diabetes; confirme que no existe este diagnóstico")
+
+    # Antecedentes cardiovasculares (incluido «other») y enfermedad coronaria o
+    # arterial periférica declarada activan el contexto de prevención secundaria:
+    # el cálculo se permite, se guarda con ese contexto y la interfaz explica que
+    # las guías clasifican la ECV establecida como riesgo muy alto por definición
+    # (ESC 2021).
+    established_cvd = prior_event is not None or bool(
+        declared_conditions & {"coronary_artery_disease", "peripheral_artery_disease"}
     )
+    ckd_condition = "chronic_kidney_disease" in declared_conditions
     ckd_declared = (
-        True if profile.has_chronic_kidney_disease is True or ckd_condition is not None
+        True if profile.has_chronic_kidney_disease is True or ckd_condition
         else profile.has_chronic_kidney_disease
     )
-    return {"age": age, "profile": profile, "chronic_kidney_disease_declared": ckd_declared}, None
+    return {
+        "age": age,
+        "profile": profile,
+        "chronic_kidney_disease_declared": ckd_declared,
+        "prevention_context": "secondary" if established_cvd else "primary",
+    }, None
 
 
 def _risk_calculation_json(row: RiskCalculation):
@@ -621,6 +626,7 @@ def create_score2_pure_calculation():
         "colombia_correction_factor": result.correction_factor,
         "hypertension_declared": True,
         "hypertension_type": profile.hypertension_type,
+        "prevention_context": eligibility["prevention_context"],
         "diabetes_declared": False,
         "chronic_kidney_disease_declared": eligibility["chronic_kidney_disease_declared"],
         "current_statin_use": payload["current_statin_use"],

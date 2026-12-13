@@ -125,6 +125,7 @@ def test_api_calculates_and_persists_score2_pure_history(score2_context):
     assert 0 < calculation["risk_percent"] < 100
     assert calculation["inputs"]["colombia_correction_factor"] == 0.75
     assert calculation["inputs"]["chronic_kidney_disease_declared"] is False
+    assert calculation["inputs"]["prevention_context"] == "primary"
     assert calculation["inputs"]["measurement_sources"]["systolic_bp_mmhg"]["source_type"] == "manual"
     assert calculation["inputs"]["measurement_sources"]["total_cholesterol"]["source_type"] == "manual"
     assert calculation["inputs"]["measurement_sources"]["hdl_cholesterol"]["source_type"] == "manual"
@@ -155,9 +156,7 @@ def test_api_rejects_calculation_without_active_health_consent(score2_context):
 @pytest.mark.parametrize(
     ("profile_changes", "expected_code"),
     [
-        ({"has_hypertension_diagnosis": False}, "score2_primary_hypertension_required"),
-        ({"hypertension_type": "secondary"}, "score2_primary_hypertension_required"),
-        ({"hypertension_type": "unknown"}, "score2_primary_hypertension_required"),
+        ({"has_hypertension_diagnosis": False}, "score2_hypertension_required"),
         ({"has_diabetes_diagnosis": True}, "score2_diabetes_not_supported"),
         ({"date_of_birth": date(1990, 1, 1)}, "score2_age_outside_range"),
         ({"sex_for_reference_model": "not_specified"}, "score2_sex_required"),
@@ -174,7 +173,9 @@ def test_api_enforces_score2_population_eligibility(score2_context, profile_chan
     assert response.get_json()["error"]["code"] == expected_code
 
 
-def test_api_rejects_person_with_prior_cardiovascular_event(score2_context):
+def test_api_allows_prior_cardiovascular_event_with_secondary_context(score2_context):
+    """Antecedente cardiovascular: el cálculo ya no se bloquea; se guarda con
+    contexto de prevención secundaria y la interfaz lo explica (ESC 2021)."""
     ctx = score2_context
     with Session(ctx["engine"]) as db:
         db.execute(text("SELECT set_config('app.user_id', :user_id, true)"), {"user_id": str(ctx["user_id"])})
@@ -185,11 +186,15 @@ def test_api_rejects_person_with_prior_cardiovascular_event(score2_context):
     response = ctx["client"].post(
         "/api/v1/me/risk-calculations", headers=ctx["headers"], json=_payload()
     )
-    assert response.status_code == 422
-    assert response.get_json()["error"]["code"] == "score2_secondary_prevention_not_supported"
+    assert response.status_code == 201
+    calculation = response.get_json()["calculation"]
+    assert calculation["inputs"]["prevention_context"] == "secondary"
+    assert 0 < calculation["risk_percent"] < 100
 
 
-def test_api_rejects_unspecified_cardiovascular_event_for_primary_prevention(score2_context):
+def test_api_allows_unspecified_cardiovascular_event_with_secondary_context(score2_context):
+    """«other» también activa la prevención secundaria: un evento no
+    especificado no debe tratarse silenciosamente como ausencia de ECV."""
     ctx = score2_context
     with Session(ctx["engine"]) as db:
         db.execute(text("SELECT set_config('app.user_id', :user_id, true)"), {"user_id": str(ctx["user_id"])})
@@ -200,8 +205,52 @@ def test_api_rejects_unspecified_cardiovascular_event_for_primary_prevention(sco
     response = ctx["client"].post(
         "/api/v1/me/risk-calculations", headers=ctx["headers"], json=_payload()
     )
+    assert response.status_code == 201
+    calculation = response.get_json()["calculation"]
+    assert calculation["inputs"]["prevention_context"] == "secondary"
+
+
+def test_api_allows_declared_coronary_artery_disease_with_secondary_context(score2_context):
+    """La condición declarada de enfermedad coronaria activa el contexto de
+    prevención secundaria sin bloquear el cálculo."""
+    ctx = score2_context
+    with Session(ctx["engine"]) as db:
+        db.execute(text("SELECT set_config('app.user_id', :user_id, true)"), {"user_id": str(ctx["user_id"])})
+        db.add(HealthCondition(
+            user_id=ctx["user_id"],
+            code="coronary_artery_disease",
+            display_name="Enfermedad coronaria sintética",
+            status="active",
+            source="self_reported",
+        ))
+        db.commit()
+    response = ctx["client"].post(
+        "/api/v1/me/risk-calculations", headers=ctx["headers"], json=_payload()
+    )
+    assert response.status_code == 201
+    calculation = response.get_json()["calculation"]
+    assert calculation["inputs"]["prevention_context"] == "secondary"
+
+
+def test_api_still_rejects_declared_diabetes_condition(score2_context):
+    """La diabetes declarada como condición sigue excluida: SCORE2 no es el
+    modelo de riesgo para personas con diabetes."""
+    ctx = score2_context
+    with Session(ctx["engine"]) as db:
+        db.execute(text("SELECT set_config('app.user_id', :user_id, true)"), {"user_id": str(ctx["user_id"])})
+        db.add(HealthCondition(
+            user_id=ctx["user_id"],
+            code="diabetes_type_2",
+            display_name="Diabetes tipo 2 sintética",
+            status="active",
+            source="self_reported",
+        ))
+        db.commit()
+    response = ctx["client"].post(
+        "/api/v1/me/risk-calculations", headers=ctx["headers"], json=_payload()
+    )
     assert response.status_code == 422
-    assert response.get_json()["error"]["code"] == "score2_secondary_prevention_not_supported"
+    assert response.get_json()["error"]["code"] == "score2_diabetes_not_supported"
 
 
 def test_api_returns_controlled_error_for_invalid_units(score2_context):
