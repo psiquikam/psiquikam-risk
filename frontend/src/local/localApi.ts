@@ -122,13 +122,13 @@ const OBSERVATION_UNITS: Record<string, string[]> = {
 
 const EVENT_TYPES = new Set([
   'myocardial_infarction', 'ischemic_stroke', 'hemorrhagic_stroke',
-  'transient_ischemic_attack', 'peripheral_artery_disease',
+  'transient_ischemic_attack', 'peripheral_arterial_disease',
   'heart_failure', 'cardiac_arrest', 'other',
 ]);
 
 const CONDITION_CODES = new Set([
   'hypertension', 'diabetes_type_1', 'diabetes_type_2', 'chronic_kidney_disease',
-  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_artery_disease', 'other',
+  'dyslipidemia', 'obesity', 'coronary_artery_disease', 'peripheral_arterial_disease', 'other',
 ]);
 
 const OBSERVATION_SOURCES = new Set(['manual', 'laboratory_report_transcribed', 'device_recorded']);
@@ -349,7 +349,7 @@ export const api = {
 
   async verifyEmail(token: string): Promise<{ message: string }> {
     if (!token) throw new LocalApiError('El enlace de verificación no contiene un token válido.', 'invalid_action_token');
-    return { message: 'En modo local la cuenta ya se encuentra activa; no se requiere verificación por correo electrónico.' };
+    return { message: 'En el modo local la cuenta ya se encuentra activa; no se requiere verificación por correo electrónico.' };
   },
 
   async login(email: string, password: string): Promise<void> {
@@ -886,7 +886,7 @@ async function score2Eligibility(user: UserRecord): Promise<Score2Eligibility> {
   // explica que las guías clasifican la ECV establecida como riesgo muy alto
   // por definición (ESC 2021).
   const establishedCvd = priorEvents.length > 0
-    || conditions.some((condition) => condition.code === 'coronary_artery_disease' || condition.code === 'peripheral_artery_disease');
+    || conditions.some((condition) => condition.code === 'coronary_artery_disease' || condition.code === 'peripheral_arterial_disease');
   const ckdCondition = conditions.some((condition) => condition.code === 'chronic_kidney_disease');
   const ckdDeclared = profile.has_chronic_kidney_disease === true || ckdCondition
     ? true
