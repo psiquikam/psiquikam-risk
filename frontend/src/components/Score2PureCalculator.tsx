@@ -174,16 +174,24 @@ export default function Score2PureCalculator({ profile, observations, events, co
     chronicKidneyDiseaseDeclared
       ? 'Se declaró enfermedad renal crónica en el perfil o en las condiciones de salud. Esta versión no incorpora TFGe ni albuminuria ni aplica un ajuste específico por enfermedad renal; el resultado no representa una valoración integral de ese contexto.'
       : '',
+    profile.hypertension_type === 'secondary'
+      ? 'Hipertensión secundaria declarada: la estimación se basa en los factores registrados (presión arterial, colesterol, tabaquismo, edad y sexo). El estudio y el tratamiento de la causa subyacente con tu profesional de salud son determinantes.'
+      : '',
+    profile.has_hypertension_diagnosis === true && profile.hypertension_type === 'unknown'
+      ? 'Tipo de hipertensión sin determinar: la estimación usa los factores registrados. Aclarar el tipo de hipertensión con tu profesional de salud es clave para el seguimiento adecuado.'
+      : '',
+    priorCvd
+      ? 'Antecedente cardiovascular registrado: la estimación se guardará con contexto de prevención secundaria. Con enfermedad cardiovascular establecida, las guías (ESC 2021) clasifican el riesgo como muy alto por definición; el porcentaje del modelo se muestra solo como referencia educativa de los factores de riesgo.'
+      : '',
   ].filter(Boolean);
 
   const clientEligibilityNotes = [
     profile.country_code !== 'CO' ? 'El modelo disponible está recalibrado para Colombia.' : '',
     age === null || age < 40 || age > 69 ? 'Edad requerida: 40 a 69 años.' : '',
     !profile.sex_for_reference_model || profile.sex_for_reference_model === 'not_specified' ? 'Debe seleccionar sexo femenino o masculino para la referencia del modelo.' : '',
-    profile.has_hypertension_diagnosis !== true || profile.hypertension_type !== 'primary' ? 'Se requiere diagnóstico declarado de hipertensión arterial primaria; no se aplica a hipertensión secundaria o de tipo desconocido.' : '',
+    profile.has_hypertension_diagnosis !== true ? 'Se requiere diagnóstico declarado de hipertensión arterial (primaria, secundaria o en estudio).' : '',
     profile.has_diabetes_diagnosis !== false ? 'Se requiere confirmar ausencia de diabetes.' : '',
     profile.smoking_status === 'unknown' ? 'Debe registrar el estado de tabaquismo.' : '',
-    priorCvd ? 'Se registró un antecedente cardiovascular; este modelo es de prevención primaria.' : '',
   ].filter(Boolean);
 
   /**
@@ -241,13 +249,14 @@ export default function Score2PureCalculator({ profile, observations, events, co
       'Fecha de cálculo', 'Modelo', 'Versión del modelo', 'Riesgo (%)', 'Horizonte (años)',
       'Edad (años)', 'Sexo de referencia', 'Tabaquismo', 'PAS (mmHg)',
       'Colesterol total (mmol/L)', 'HDL (mmol/L)', 'Uso de estatinas',
-      'Factor de recalibración Colombia', 'Procedencia PAS', 'Procedencia colesterol total', 'Procedencia HDL',
+      'Factor de recalibración Colombia', 'Contexto de prevención', 'Procedencia PAS', 'Procedencia colesterol total', 'Procedencia HDL',
     ];
     const rows = history.map((item) => [
       item.computed_at, item.model_code, item.model_version, item.risk_percent, item.horizon_years,
       item.inputs.age_years, item.inputs.sex_for_reference_model, item.inputs.smoking_status,
       item.inputs.systolic_bp_mmhg, item.inputs.total_cholesterol_mmol_l, item.inputs.hdl_cholesterol_mmol_l,
       item.inputs.current_statin_use ? 'Sí' : 'No', item.inputs.colombia_correction_factor,
+      item.inputs.prevention_context === 'secondary' ? 'Secundaria (antecedente declarado)' : 'Primaria',
       source(item, 'systolic_bp_mmhg'), source(item, 'total_cholesterol'), source(item, 'hdl_cholesterol'),
     ]);
     const csvCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
@@ -273,7 +282,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
   return <section className="panel score2-panel" id="calculator">
     <div className="score2-heading">
       <div>
-        <p className="eyebrow">MOTOR DE CÁLCULO · PREVENCIÓN PRIMARIA</p>
+        <p className="eyebrow">MOTOR DE CÁLCULO · PREVENCIÓN PRIMARIA Y SECUNDARIA</p>
         <h2>Riesgo cardiovascular a 10 años</h2>
         <p className="muted">SCORE2-PURE · Recalibración para Colombia</p>
       </div>
@@ -282,9 +291,9 @@ export default function Score2PureCalculator({ profile, observations, events, co
 
     <div className="score2-model-note">
       <strong>Alcance de esta versión</strong>
-      <p>Adultos de 40–69 años con hipertensión arterial primaria, sin diabetes ni enfermedad cardiovascular establecida. Requiere colesterol total, HDL y presión sistólica.</p>
+      <p>Adultos de 40–69 años con hipertensión arterial declarada —primaria, secundaria o en estudio—, sin diabetes. Requiere colesterol total, HDL y presión sistólica. Sin antecedentes cardiovasculares la estimación queda en prevención primaria; con antecedentes registrados se guarda en contexto de prevención secundaria (riesgo muy alto por definición).</p>
       <p className="muted small">El cálculo utiliza la fecha de nacimiento, el sexo para referencia del modelo y el tabaquismo registrados en tu perfil. No modifica ni reemplaza esos datos.</p>
-      <p className="muted small">Esta versión implementa SCORE2-PURE conforme a la recomendación vigente del IETS para adultos con hipertensión arterial primaria. No implementa SCORE2-LAC (publicado en 2026), que constituye un modelo distinto y requiere una versión y validación independientes.</p>
+      <p className="muted small">Esta versión implementa SCORE2-PURE siguiendo la recomendación del IETS para adultos con hipertensión arterial, y admite hipertensión primaria, secundaria o en estudio: los casos con antecedente cardiovascular se guardan con contexto de prevención secundaria. No implementa SCORE2-LAC (publicado en 2026), que constituye un modelo distinto y requiere una versión y validación independientes.</p>
       <p className="muted small">Los rangos de PAS (90–200 mmHg) y colesterol total (115–347 mg/dL) respetan los límites de inclusión descritos en la validación PURE-Colombia; no son umbrales diagnósticos ni terapéuticos.</p>
     </div>
 
@@ -352,6 +361,10 @@ export default function Score2PureCalculator({ profile, observations, events, co
 
     {latestResult && <div ref={resultAnchorRef} className="score2-result-anchor" key={latestResult.id}>
       <p className="score2-saved-note muted small">El resultado mostrado es una estimación guardada. Conserva los datos y la procedencia de las mediciones utilizados en la fecha del cálculo; los campos del formulario pueden reflejar mediciones o respuestas diferentes y no modifican este registro.</p>
+      {latestResult.inputs.prevention_context === 'secondary' && <div className="score2-eligibility" role="note">
+        <strong>Contexto de prevención secundaria</strong>
+        <p>El expediente registra un antecedente cardiovascular. Con enfermedad cardiovascular establecida, las guías internacionales (ESC 2021) clasifican el riesgo como <strong>muy alto por definición</strong>, sin necesidad de calculadora: el porcentaje mostrado es la estimación del modelo sobre tus factores de riesgo y se incluye solo con fines educativos. Las metas de seguimiento y tratamiento debe definirlas tu profesional de salud.</p>
+      </div>}
       <div className="score2-result" aria-live="polite">
         <div>
           <p className="eyebrow">ESTIMACIÓN SELECCIONADA DEL HISTORIAL</p>
@@ -365,6 +378,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
           <span>Colesterol total: <strong>{latestResult.inputs.total_cholesterol_mmol_l.toFixed(2)} mmol/L</strong></span>
           <span>Colesterol HDL: <strong>{latestResult.inputs.hdl_cholesterol_mmol_l.toFixed(2)} mmol/L</strong></span>
           <span>Estatinas actuales: <strong>{latestResult.inputs.current_statin_use ? 'Sí' : 'No'}</strong></span>
+          <span>Contexto de prevención: <strong>{latestResult.inputs.prevention_context === 'secondary' ? 'Secundaria (antecedente declarado)' : 'Primaria'}</strong></span>
           <span>Fecha: <strong>{formatDate(latestResult.computed_at)}</strong></span>
         </div>
       </div>
@@ -377,7 +391,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
 
     <div className="score2-disclaimer">
       <strong>Interpretación y limitaciones</strong>
-      <p>El porcentaje es una estimación poblacional, no un diagnóstico ni una probabilidad individual cierta. La interpretación educativa mostrada arriba (sentido del número, comparación de referencia, factores y orientaciones generales) no constituye una categorización clínica ni una prescripción terapéutica, y no sustituye la valoración clínica. La versión actual no incorpora enfermedad renal crónica ni otros modificadores clínicos no incluidos en las variables del modelo.</p>
+      <p>El porcentaje es una estimación poblacional, no un diagnóstico ni una probabilidad individual cierta. La interpretación educativa mostrada arriba (sentido del número, comparación de referencia, factores y orientaciones generales) no constituye una categorización clínica ni una prescripción terapéutica, y no sustituye la valoración clínica. En contexto de prevención secundaria (antecedente cardiovascular registrado) el porcentaje no sustituye la clasificación de riesgo muy alto que las guías asignan por definición a la enfermedad cardiovascular establecida. La versión actual no incorpora enfermedad renal crónica ni otros modificadores clínicos no incluidos en las variables del modelo.</p>
       <p>La validación principal de PURE-Colombia excluyó a quienes usaban estatinas al inicio; el estudio informó análisis de sensibilidad que incluyó a estas personas. Cuando se declara uso actual de estatinas, el resultado debe interpretarse con cautela adicional.</p>
       <p className="muted small">La implementación aplica SCORE2 en región de alto riesgo, seguida del factor de recalibración de PURE-Colombia: 0,75 para mujeres y 0,61 para hombres. Debe someterse a validación clínica y de software antes de uso asistencial.</p>
     </div>

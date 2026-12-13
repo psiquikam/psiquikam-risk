@@ -92,6 +92,9 @@ export type RiskCalculation = {
     current_statin_use: boolean;
     hypertension_declared: boolean;
     hypertension_type: 'primary' | 'secondary' | 'unknown';
+    /** 'secondary' cuando el expediente registra antecedente cardiovascular o
+     *  enfermedad coronaria/periférica declarada; ausente en registros previos. */
+    prevention_context?: 'primary' | 'secondary';
     diabetes_declared: boolean;
     chronic_kidney_disease_declared: boolean | null;
     country_code: string;
@@ -837,7 +840,17 @@ function validateObservation(payload: ObservationInput): Omit<ObservationRecord,
   return { code, value: String(number), unit, observed_at: observed.toISOString(), source };
 }
 
-async function score2Eligibility(user: UserRecord): Promise<{ age: number; profile: ProfileRecord; chronic_kidney_disease_declared: boolean | null }> {
+type Score2Eligibility = {
+  age: number;
+  profile: ProfileRecord;
+  chronic_kidney_disease_declared: boolean | null;
+  /** 'secondary' cuando el expediente registra antecedente cardiovascular o
+   *  enfermedad coronaria/periférica declarada: el cálculo se permite y se
+   *  guarda con ese contexto, que la interfaz explica en lugar de bloquear. */
+  prevention_context: 'primary' | 'secondary';
+};
+
+async function score2Eligibility(user: UserRecord): Promise<Score2Eligibility> {
   const profile = await getRecord<ProfileRecord>(STORES.profiles, user.id);
   if (!profile) throw new LocalApiError('Complete el perfil cardiovascular antes de calcular el riesgo', 'score2_profile_required');
   if (profile.country_code !== 'CO') throw new LocalApiError('Esta implementación corresponde a la recalibración SCORE2-PURE para Colombia', 'score2_country_not_supported');
@@ -847,8 +860,11 @@ async function score2Eligibility(user: UserRecord): Promise<{ age: number; profi
   if (profile.sex_for_reference_model !== 'female' && profile.sex_for_reference_model !== 'male') {
     throw new LocalApiError('Seleccione sexo femenino o masculino para la referencia del modelo', 'score2_sex_required');
   }
-  if (profile.has_hypertension_diagnosis !== true || profile.hypertension_type !== 'primary') {
-    throw new LocalApiError('Esta versión requiere diagnóstico declarado de hipertensión arterial primaria; no se aplica a hipertensión secundaria o de tipo desconocido', 'score2_primary_hypertension_required');
+  // Cualquier tipo de hipertensión declarada (primaria, secundaria o en estudio)
+  // permite calcular: la estimación usa los factores registrados y la interfaz
+  // añade las advertencias correspondientes al tipo declarado.
+  if (profile.has_hypertension_diagnosis !== true) {
+    throw new LocalApiError('Se requiere diagnóstico declarado de hipertensión arterial (primaria, secundaria o en estudio) para usar este modelo', 'score2_hypertension_required');
   }
   if (profile.has_diabetes_diagnosis !== false) {
     throw new LocalApiError('SCORE2 no debe aplicarse a personas con diabetes; confirme que no existe este diagnóstico', 'score2_diabetes_not_supported');
@@ -857,19 +873,25 @@ async function score2Eligibility(user: UserRecord): Promise<{ age: number; profi
     throw new LocalApiError('Registre el estado de tabaquismo', 'score2_smoking_status_required');
   }
   const priorEvents = await getAllByUser<CardiovascularEventRecord>(STORES.cardiovascularEvents, user.id);
-  if (priorEvents.length > 0) {
-    throw new LocalApiError('SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos', 'score2_secondary_prevention_not_supported');
-  }
   const conditions = await getAllByUser<ConditionRecord>(STORES.conditions, user.id);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
-  if (conditions.some((condition) => excluded.has(condition.code))) {
-    throw new LocalApiError('Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo', 'score2_secondary_prevention_not_supported');
+  // La diabetes declarada como condición sigue excluida: SCORE2 no es el modelo
+  // de riesgo para personas con diabetes.
+  const diabetesConditions = new Set(['diabetes_type_1', 'diabetes_type_2']);
+  if (conditions.some((condition) => diabetesConditions.has(condition.code))) {
+    throw new LocalApiError('SCORE2 no debe aplicarse a personas con diabetes; confirme que no existe este diagnóstico', 'score2_diabetes_not_supported');
   }
+  // Los antecedentes cardiovasculares (incluido «other») y la enfermedad
+  // coronaria o arterial periférica declarada activan el contexto de prevención
+  // secundaria: el cálculo se permite, se guarda con ese contexto y la interfaz
+  // explica que las guías clasifican la ECV establecida como riesgo muy alto
+  // por definición (ESC 2021).
+  const establishedCvd = priorEvents.length > 0
+    || conditions.some((condition) => condition.code === 'coronary_artery_disease' || condition.code === 'peripheral_arterial_disease');
   const ckdCondition = conditions.some((condition) => condition.code === 'chronic_kidney_disease');
   const ckdDeclared = profile.has_chronic_kidney_disease === true || ckdCondition
     ? true
     : profile.has_chronic_kidney_disease;
-  return { age, profile, chronic_kidney_disease_declared: ckdDeclared };
+  return { age, profile, chronic_kidney_disease_declared: ckdDeclared, prevention_context: establishedCvd ? 'secondary' : 'primary' };
 }
 
 export const riskApi = {
@@ -961,6 +983,7 @@ export const riskApi = {
         colombia_correction_factor: result.correction_factor,
         hypertension_declared: true,
         hypertension_type: eligibility.profile.hypertension_type,
+        prevention_context: eligibility.prevention_context,
         diabetes_declared: false,
         chronic_kidney_disease_declared: eligibility.chronic_kidney_disease_declared,
         current_statin_use: payload.current_statin_use,
