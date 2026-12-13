@@ -258,6 +258,7 @@ assert.ok(Math.abs(anaCalc.calculation.risk_percent - goldenCase.expected.risk_p
 assert.equal(anaCalc.calculation.model_code, 'SCORE2-PURE-CO');
 assert.equal(anaCalc.calculation.inputs.measurement_sources.systolic_bp_mmhg.source_type, 'manual');
 assert.equal(anaCalc.calculation.inputs.smoking_status, 'current');
+assert.equal(anaCalc.calculation.inputs.prevention_context, 'primary');
 ok('valor dorado del cálculo por API coincide');
 
 // Errores de dominio SCORE2 por API: casos con edad dentro del rango (la edad
@@ -306,19 +307,19 @@ const anaHistory = await expectStatus(await call('GET', '/api/v1/me/risk-calcula
 assert.equal(anaHistory.items.length, 2);
 assert.ok(anaHistory.items.every((item) => item.model_code === 'SCORE2-PURE-CO'));
 
-// Antecedente cardiovascular: excluye SCORE2 (prevención primaria)
+// Antecedente cardiovascular: ya no bloquea el cálculo; se permite y se guarda
+// con contexto de prevención secundaria, que la interfaz explica (ESC 2021).
 await expectStatus(await call('POST', '/api/v1/me/events', { token: anaToken, csrf: anaCsrf, body: { event_type: 'evento_inexistente', event_date: '2020-01-01' } }), 400, 'tipo de antecedente inválido → 400');
 await expectStatus(await call('POST', '/api/v1/me/events', { token: anaToken, csrf: anaCsrf, body: { event_type: 'myocardial_infarction', event_date: '2020-01-01' } }), 201, 'antecedente registrado');
 const anaEvents = await expectStatus(await call('GET', '/api/v1/me/events', { token: anaToken }), 200, 'listado de antecedentes');
 assert.equal(anaEvents.items.length, 1);
 assert.equal(anaEvents.care_route, 'cardiovascular_history_review');
-const excluded = await call('POST', '/api/v1/me/risk-calculations', { token: anaToken, csrf: anaCsrf, body: {
+const secondaryCalc = await expectStatus(await call('POST', '/api/v1/me/risk-calculations', { token: anaToken, csrf: anaCsrf, body: {
   systolic_bp_mmhg: 130, total_cholesterol: 200, total_cholesterol_unit: 'mg/dL',
   hdl_cholesterol: 50, hdl_cholesterol_unit: 'mg/dL', current_statin_use: false,
-} });
-assert.equal(excluded.status, 422);
-assert.equal(excluded.json.error.code, 'score2_secondary_prevention_not_supported');
-ok('antecedente cardiovascular excluye SCORE2 (prevención primaria)');
+} }), 201, 'cálculo con antecedente permitido (prevención secundaria)');
+assert.equal(secondaryCalc.calculation.inputs.prevention_context, 'secondary');
+ok('antecedente cardiovascular → prevention_context «secondary»; ya no bloquea');
 
 // Carga sintética: solo en expediente vacío
 await expectStatus(await call('POST', '/api/v1/me/demo-data/seed', { token: anaToken, csrf: anaCsrf, body: {} }), 409, 'carga sintética sobre expediente con datos → 409');
@@ -356,6 +357,7 @@ const brunoCalc = await expectStatus(await call('POST', '/api/v1/me/risk-calcula
 assert.equal(brunoCalc.calculation.inputs.measurement_sources.total_cholesterol.synthetic_demo, true);
 assert.equal(brunoCalc.calculation.inputs.systolic_bp_mmhg, 128);
 assert.equal(brunoCalc.calculation.inputs.total_cholesterol_mmol_l > 0, true);
+assert.equal(brunoCalc.calculation.inputs.prevention_context, 'primary');
 ok('mediciones sintéticas resueltas desde la base de datos');
 
 // Restablecimiento de contraseña: enlace de un solo uso y revocación de sesiones
