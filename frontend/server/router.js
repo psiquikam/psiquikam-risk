@@ -638,8 +638,11 @@ async function calculateScore2({ db, req, res }) {
   if (profile.sex_for_reference_model !== 'female' && profile.sex_for_reference_model !== 'male') {
     throw eligibilityError('score2_sex_required', 'Seleccione sexo femenino o masculino para la referencia del modelo');
   }
-  if (profile.has_hypertension_diagnosis !== true || profile.hypertension_type !== 'primary') {
-    throw eligibilityError('score2_primary_hypertension_required', 'Esta versión requiere diagnóstico declarado de hipertensión arterial primaria; no se aplica a hipertensión secundaria o de tipo desconocido');
+  // Cualquier tipo de hipertensión declarada (primaria, secundaria o en estudio)
+  // permite calcular: la estimación usa los factores registrados y la interfaz
+  // añade las advertencias correspondientes al tipo declarado.
+  if (profile.has_hypertension_diagnosis !== true) {
+    throw eligibilityError('score2_hypertension_required', 'Se requiere diagnóstico declarado de hipertensión arterial (primaria, secundaria o en estudio) para usar este modelo');
   }
   if (profile.has_diabetes_diagnosis !== false) {
     throw eligibilityError('score2_diabetes_not_supported', 'SCORE2 no debe aplicarse a personas con diabetes; confirme que no existe este diagnóstico');
@@ -648,15 +651,20 @@ async function calculateScore2({ db, req, res }) {
     throw eligibilityError('score2_smoking_status_required', 'Registre el estado de tabaquismo');
   }
   const { rows: priorEventRows } = await db.query('SELECT id FROM cardiovascular_events WHERE user_id = $1', [auth.userId]);
-  if (priorEventRows.length > 0) {
-    throw eligibilityError('score2_secondary_prevention_not_supported', 'SCORE2 es una herramienta de prevención primaria y no se aplica con antecedentes cardiovasculares establecidos');
-  }
   const { rows: conditionRows } = await db.query('SELECT code FROM health_conditions WHERE user_id = $1', [auth.userId]);
   const codes = conditionRows.map((row) => row.code);
-  const excluded = new Set(['coronary_artery_disease', 'peripheral_arterial_disease', 'diabetes_type_1', 'diabetes_type_2']);
-  if (codes.some((code) => excluded.has(code))) {
-    throw eligibilityError('score2_secondary_prevention_not_supported', 'Se encontró un antecedente de enfermedad cardiovascular o diabetes incompatible con esta versión del modelo');
+  // La diabetes declarada como condición sigue excluida: SCORE2 no es el modelo
+  // de riesgo para personas con diabetes.
+  const diabetesConditions = new Set(['diabetes_type_1', 'diabetes_type_2']);
+  if (codes.some((code) => diabetesConditions.has(code))) {
+    throw eligibilityError('score2_diabetes_not_supported', 'SCORE2 no debe aplicarse a personas con diabetes; confirme que no existe este diagnóstico');
   }
+  // Antecedentes cardiovasculares (incluido «other») y enfermedad coronaria o
+  // arterial periférica declarada activan el contexto de prevención secundaria:
+  // el cálculo se permite, se guarda con ese contexto y la interfaz explica que
+  // las guías clasifican la ECV establecida como riesgo muy alto por definición.
+  const establishedCvd = priorEventRows.length > 0
+    || codes.some((code) => code === 'coronary_artery_disease' || code === 'peripheral_arterial_disease');
   const ckdCondition = codes.some((code) => code === 'chronic_kidney_disease');
   const ckdDeclared = (profile.has_chronic_kidney_disease === true || ckdCondition) ? true : profile.has_chronic_kidney_disease;
 
@@ -692,6 +700,7 @@ async function calculateScore2({ db, req, res }) {
     colombia_correction_factor: result.correction_factor,
     hypertension_declared: true,
     hypertension_type: profile.hypertension_type,
+    prevention_context: establishedCvd ? 'secondary' : 'primary',
     diabetes_declared: false,
     chronic_kidney_disease_declared: ckdDeclared,
     current_statin_use: payload.current_statin_use,
