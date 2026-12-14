@@ -1,4 +1,4 @@
-const CACHE_NAME = 'psiquikam-risk-shell-v7-prevencion-secundaria';
+const CACHE_NAME = 'psiquikam-risk-shell_v8_rediseno_visual';
 const CACHE_PREFIX = 'psiquikam-risk-shell-';
 const SHELL_FILES = [
   '/',
