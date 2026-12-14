@@ -305,14 +305,14 @@ tbody tr:last-child td{border-bottom:0}
 .edu-block{display:grid;gap:16px;margin-top:16px;padding:18px 20px;border:1px solid #dbe6ee;border-radius:14px;background:#fbfdff}
 .edu-block h3{margin:0;font-size:1.04rem;color:var(--ink)}
 .edu-block h4{margin:0 0 8px;font-size:.86rem;color:var(--brand-deep)}
-.edu-block>div>h4{margin-top:2px}
+.edu-block>div>h4,.edu-panel>div>h4{margin-top:2px}
 .edu-block p{margin:6px 0 0;font-size:.85rem;line-height:1.62;color:var(--ink-2)}
 .edu-comparison{padding:13px 16px;background:#f0f6fa;border:1px solid #d3e3ed;border-radius:10px}
 .edu-comparison p{font-size:.83rem;line-height:1.6;color:#2c4a63}
 .edu-drivers{display:grid;gap:9px;margin:0;padding:0;list-style:none}
 .edu-driver{display:grid;gap:6px;padding:12px 15px;border:1px solid #e2eaf0;border-radius:10px;background:#fff;border-left:3px solid #cfdbe4}
-.edu-driver.attention{border-left-color:#d8a13f}
-.edu-driver.favorable{border-left-color:#5aa17a}
+.edu-driver.edu-driver-attention{border-left-color:#d8a13f}
+.edu-driver.edu-driver-favorable{border-left-color:#5aa17a}
 .edu-driver-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .edu-driver-head strong{font-size:.86rem;color:var(--ink)}
 .edu-badge{font-size:.67rem;font-weight:800;letter-spacing:.05em;padding:3px 9px;border-radius:99px;white-space:nowrap}
@@ -340,6 +340,23 @@ tbody tr:last-child td{border-bottom:0}
 .edu-nutrition li::marker{color:var(--brand);font-weight:700}
 .edu-framework{padding:13px 16px;border:1px dashed #c9d8e2;border-radius:10px;background:#f7f9fb}
 .edu-framework p{margin:4px 0 0;font-size:.8rem;line-height:1.58;color:var(--ink-2)}
+
+/* ---------- Interpretación por pestañas con viñetas (rediseño visual) ---------- */
+.edu-head{display:grid;gap:5px}
+.edu-hint{margin:0;font-size:.79rem;line-height:1.5;color:var(--ink-3)}
+.edu-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:#eef4fa;border:1px solid var(--line-soft);border-radius:12px}
+.edu-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;padding:9px 13px;background:transparent;color:var(--ink-2);box-shadow:none;font-size:.8rem;font-weight:700;border-radius:9px;white-space:nowrap}
+.edu-tab svg{color:var(--brand);flex:none}
+.edu-tab:hover:not(:disabled){background:#e0eaf3;color:var(--ink);transform:none;box-shadow:none}
+.edu-tab[aria-selected="true"]{background:#fff;color:var(--brand-deep);box-shadow:0 1px 3px rgba(18,40,62,.16);font-weight:800}
+.edu-tab[aria-selected="true"] svg{color:var(--brand-deep)}
+.edu-panel{display:grid;gap:16px;outline:none;scroll-margin-top:84px}
+.edu-panel:focus-visible{outline:3px solid var(--brand-ring);border-radius:12px}
+.edu-hero{border:1px solid var(--line-soft);border-radius:12px;overflow:hidden;background:#fff}
+.edu-hero svg{display:block;width:100%;height:auto}
+.edu-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:13px;border-top:1px dashed var(--line-soft)}
+.edu-pager .secondary{white-space:nowrap}
+.edu-pager-count{font-size:.76rem;font-weight:800;color:var(--ink-3);font-variant-numeric:tabular-nums;letter-spacing:.04em}
 
 /* ---------- Tendencias (gráfica) ---------- */
 .trend-panel{scroll-margin-top:84px}
@@ -412,6 +429,11 @@ tbody tr:last-child td{border-bottom:0}
   .route-panel{flex-direction:row}
 }
 @media(max-width:560px){
+  .edu-tab{padding:8px 11px;font-size:.76rem;gap:6px}
+  .edu-pager{flex-wrap:wrap}
+  .edu-pager .secondary{flex:1 1 auto}
+  .edu-pager-count{width:100%;text-align:center;order:3}
+  .edu-pager-next-label{display:none}
   .score2-fields{grid-template-columns:1fr}
   .score2-heading{display:block}
   .score2-version{display:inline-block;margin-top:10px}
