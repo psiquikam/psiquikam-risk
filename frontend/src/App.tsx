@@ -5,6 +5,7 @@ import type { ProfilePayload, Observation, HealthCondition, HealthConditionStatu
 import Score2PureCalculator from './components/Score2PureCalculator';
 import ObservationTrendChart from './components/ObservationTrendChart';
 import PolicyModal from './components/PolicyModal';
+import { Collapsible, Icon } from './components/ui';
 
 type User = { id: string; email: string; status: string };
 type Notice = { version: string; text: string; sha256: string; approved_for_production: boolean };
@@ -123,6 +124,8 @@ export default function App() {
   // Incrementa con cada vaciado del expediente: fuerza que la calculadora
   // recargue su historial interno (que vive en el estado del componente).
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
+  // Sección visible actual para resaltar la navegación del expediente.
+  const [activeSection, setActiveSection] = useState('');
 
   const currentUnits = observationOptions[observationCode].unit;
 
@@ -170,6 +173,35 @@ export default function App() {
     void bootstrap();
     return () => { active = false; };
   }, [isResetPath, isVerifyPath]);
+
+  // Resalta en la navegación la última sección que cruzó la parte superior.
+  useEffect(() => {
+    if (!user) return;
+    const ids = ['calculator', 'profile', 'events', 'observations', 'conditions', 'trends'];
+    let scheduled = false;
+    const handler = () => {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(() => {
+        scheduled = false;
+        let current = '';
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          if (el.getBoundingClientRect().top <= 150) current = id;
+          else break;
+        }
+        setActiveSection(current);
+      });
+    };
+    handler();
+    window.addEventListener('scroll', handler, { passive: true });
+    window.addEventListener('hashchange', handler);
+    return () => {
+      window.removeEventListener('scroll', handler);
+      window.removeEventListener('hashchange', handler);
+    };
+  }, [user]);
 
   async function loadWorkspace() {
     const account = await api.me();
@@ -450,7 +482,11 @@ export default function App() {
 
   if (!user) {
     return <main className="auth-shell"><section className="auth-card"><Brand/>
-      <div className="environment-warning"><strong>{isServerMode() ? 'Modo servidor.' : 'Modo local.'}</strong> {isServerMode() ? 'La cuenta y el expediente se guardan en la base de datos PostgreSQL del servidor; puedes acceder a ellos desde varios dispositivos con tu correo y contraseña. La calculadora abierta sigue ejecutándose íntegramente en tu navegador.' : 'La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.'}</div>
+      <div className="environment-warning"><span className="env-badge" aria-hidden="true"><Icon name={isServerMode() ? 'shield' : 'lock'} size={15} /></span><div><strong>{isServerMode() ? 'Modo servidor.' : 'Modo local.'}</strong> {isServerMode() ? 'La cuenta y el expediente se guardan en la base de datos PostgreSQL del servidor; puedes acceder a ellos desde varios dispositivos con tu correo y contraseña. La calculadora abierta sigue ejecutándose íntegramente en tu navegador.' : 'La aplicación funciona por completo en este navegador: la cuenta y el expediente se guardan solo en este dispositivo y nunca se envían a ningún servidor.'}</div></div>
+      <div className="mode-toggle" role="tablist" aria-label="Tipo de acceso">
+        <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={() => { if (mode !== 'login') { setMode('login'); setError(''); setMessage(''); setResetUrl(''); } }}>Iniciar sesión</button>
+        <button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'active' : ''} onClick={() => { if (mode !== 'register') { setMode('register'); setError(''); setMessage(''); setResetUrl(''); } }}>Crear cuenta</button>
+      </div>
       <h1>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
       <p className="muted">Registro personal y seguimiento de información cardiovascular.</p>
       <form onSubmit={handleAuth} className="stack">
@@ -461,7 +497,7 @@ export default function App() {
       </form>
       <Feedback message={message} error={error}/>
       {resetUrl && <p className="reset-link"><a href={resetUrl}>Abrir el enlace de restablecimiento generado en este navegador</a></p>}
-      <div className="auth-links"><button className="link-button" onClick={() => {setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMessage(''); setResetUrl('');}}>{mode === 'login' ? 'Crear una cuenta' : 'Ya tengo una cuenta'}</button>
+      <div className="auth-links">
         <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button>
         {mode === 'login' && <><button className="link-button" onClick={() => void handleResendVerification()} disabled={busy}>Reenviar verificación</button><button className="link-button" onClick={async () => { if (!email) {setError('Ingrese el correo electrónico para solicitar instrucciones.'); return;} try { const result = await api.requestPasswordReset(email); setMessage(result.message); setResetUrl(result.reset_url || ''); setError(''); } catch (err) {setError(getError(err));} }}>Solicitar restablecimiento</button></>}
       </div>
@@ -471,18 +507,23 @@ export default function App() {
   }
 
   return <main className="app-shell">
-    <header className="topbar"><Brand/><div className="user-area"><span>{user.email}</span><button className="secondary small-button" onClick={() => void handleLogout()} disabled={busy}>Cerrar sesión</button></div></header>
-    <div className="environment-banner"><strong>{isServerMode() ? 'EXPEDIENTE EN SERVIDOR' : 'EXPEDIENTE LOCAL'}</strong> · {isServerMode() ? 'Los datos se procesan en la API y se guardan en PostgreSQL, con acceso autenticado desde tus dispositivos.' : 'Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor.'} Contenido informativo: no sustituye la valoración clínica.</div>
-    <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p className="muted">Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><div className="status-chip">{consentActive ? 'Consentimiento activo' : 'Consentimiento pendiente'}</div></section>
+    <header className="topbar"><Brand/><div className="user-area"><span className="user-chip" title={user.email}>{user.email}</span><button className="secondary small-button" onClick={() => void handleLogout()} disabled={busy}>Cerrar sesión</button></div></header>
+    <div className="environment-banner"><span className="banner-badge"><Icon name={isServerMode() ? 'shield' : 'lock'} size={15} /><strong>{isServerMode() ? 'EXPEDIENTE EN SERVIDOR' : 'EXPEDIENTE LOCAL'}</strong></span><span className="banner-text">{isServerMode() ? 'Los datos se procesan en la API y se guardan en PostgreSQL, con acceso autenticado desde tus dispositivos.' : 'Los datos se procesan y se guardan solo en este navegador; no se envían a ningún servidor.'} Contenido informativo: no sustituye la valoración clínica.</span></div>
+    <section className="welcome"><div><p className="eyebrow">EXPEDIENTE PERSONAL</p><h1>Información cardiovascular</h1><p>Registro longitudinal de datos declarados. No constituye diagnóstico ni recomendación terapéutica.</p></div><span className="status-chip">{consentActive ? 'Consentimiento activo' : 'Consentimiento pendiente'}</span></section>
     {consentActive && <>
       <nav className="workspace-nav" aria-label="Secciones del expediente">
-        <a href="#calculator">Evaluación</a><a href="#profile">Perfil</a><a href="#observations">Observaciones</a><a href="#conditions">Condiciones</a><a href="#trends">Tendencias</a><a href="#events">Antecedentes</a>
+        <a href="#calculator" className={activeSection === 'calculator' ? 'active' : undefined} aria-current={activeSection === 'calculator' ? 'true' : undefined}><Icon name="heart" size={16} />Evaluación</a>
+        <a href="#profile" className={activeSection === 'profile' ? 'active' : undefined} aria-current={activeSection === 'profile' ? 'true' : undefined}><Icon name="user" size={16} />Perfil</a>
+        <a href="#observations" className={activeSection === 'observations' ? 'active' : undefined} aria-current={activeSection === 'observations' ? 'true' : undefined}><Icon name="list" size={16} />Observaciones</a>
+        <a href="#conditions" className={activeSection === 'conditions' ? 'active' : undefined} aria-current={activeSection === 'conditions' ? 'true' : undefined}><Icon name="file" size={16} />Condiciones</a>
+        <a href="#trends" className={activeSection === 'trends' ? 'active' : undefined} aria-current={activeSection === 'trends' ? 'true' : undefined}><Icon name="chart" size={16} />Tendencias</a>
+        <a href="#events" className={activeSection === 'events' ? 'active' : undefined} aria-current={activeSection === 'events' ? 'true' : undefined}><Icon name="history" size={16} />Antecedentes</a>
       </nav>
       <section className="workspace-summary" aria-label="Resumen del expediente">
-        <div className="summary-item"><span>Campos descriptivos del perfil</span><strong>{profileFieldCount}/6</strong></div>
-        <div className="summary-item"><span>Observaciones</span><strong>{observations.length}</strong></div>
-        <div className="summary-item"><span>Condiciones declaradas</span><strong>{conditions.length}</strong></div>
-        <div className="summary-item"><span>Antecedentes cardiovasculares</span><strong>{eventList.length}</strong></div>
+        <div className="summary-item"><span className="summary-icon" aria-hidden="true"><Icon name="user" size={19} /></span><div className="summary-data"><span>Campos descriptivos del perfil</span><strong>{profileFieldCount}/6</strong></div></div>
+        <div className="summary-item"><span className="summary-icon" aria-hidden="true"><Icon name="list" size={19} /></span><div className="summary-data"><span>Observaciones</span><strong>{observations.length}</strong></div></div>
+        <div className="summary-item"><span className="summary-icon" aria-hidden="true"><Icon name="file" size={19} /></span><div className="summary-data"><span>Condiciones declaradas</span><strong>{conditions.length}</strong></div></div>
+        <div className="summary-item"><span className="summary-icon" aria-hidden="true"><Icon name="history" size={19} /></span><div className="summary-data"><span>Antecedentes cardiovasculares</span><strong>{eventList.length}</strong></div></div>
       </section>
     </>}
     <Feedback message={message} error={error}/>
@@ -493,10 +534,10 @@ export default function App() {
       <button disabled={busy} onClick={() => void handleConsent(true)}>Aceptar el tratamiento local de datos de salud</button>
     </section> : <>
       {!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0 && <section className="panel demo-seed-panel" id="demo-data">
-        <div><p className="eyebrow">CARGA GUIADA · DATOS SINTÉTICOS</p><h2>Preparar expediente sintético</h2></div>
+        <div className="seed-head"><span className="panel-icon" aria-hidden="true"><Icon name="sparkle" size={20} /></span><div><p className="eyebrow">CARGA GUIADA · DATOS SINTÉTICOS</p><h2>Preparar expediente sintético</h2></div></div>
         <p>Agrega un perfil ficticio de 55 años, hipertensión primaria declarada y nueve observaciones de presión sistólica, colesterol total y HDL en tres fechas. No agrega eventos cardiovasculares ni calcula el riesgo automáticamente.</p>
-        <p className="muted small">Carga un expediente ficticio para explorar la aplicación sin datos personales. Solo funciona si el expediente está vacío; no modifica ni combina información existente. Cuando quieras retirarlo, usa «Vaciar expediente» en las acciones de privacidad: no necesitas eliminar la cuenta.</p>
-        <button type="button" className="secondary" disabled={busy} onClick={() => void seedDemoWorkspace()}>Cargar expediente sintético elegible</button>
+        <Collapsible summary="Detalles y condiciones de esta carga"><p className="muted small">Carga un expediente ficticio para explorar la aplicación sin datos personales. Solo funciona si el expediente está vacío; no modifica ni combina información existente. Cuando quieras retirarlo, usa «Vaciar expediente» en las acciones de privacidad: no necesitas eliminar la cuenta.</p></Collapsible>
+        <button type="button" disabled={busy} onClick={() => void seedDemoWorkspace()}>Cargar expediente sintético elegible</button>
       </section>}
       <section className="panel route-panel"><div><p className="eyebrow">RUTA INFORMATIVA</p><h2>{careRoute === 'cardiovascular_history_review' ? 'Seguimiento de antecedentes declarados' : 'Registro de prevención primaria'}</h2><p className="muted">{careRoute === 'cardiovascular_history_review' ? 'Se registró al menos un antecedente cardiovascular. Esta ruta impide tratar el perfil como una persona sin antecedentes; no establece un diagnóstico.' : 'No se ha registrado un evento cardiovascular en el expediente. Esta condición no confirma ausencia de enfermedad.'}</p></div><span className="route-icon">{careRoute === 'cardiovascular_history_review' ? '↗' : '＋'}</span></section>
       <Score2PureCalculator
@@ -517,7 +558,7 @@ export default function App() {
         revision={workspaceRevision}
       />
       <div className="grid-two">
-        <section className="panel" id="profile"><h2>Perfil cardiovascular</h2><form className="stack" onSubmit={saveProfile}>
+        <section className="panel" id="profile"><div className="panel-heading"><div className="panel-title"><span className="panel-icon" aria-hidden="true"><Icon name="user" size={19} /></span><h2>Perfil cardiovascular</h2></div></div><form className="stack" onSubmit={saveProfile}>
           <label>Fecha de nacimiento<input type="date" value={profile.date_of_birth} onChange={(e) => setProfile({...profile, date_of_birth: e.target.value})}/></label>
           <label>Sexo para eventual referencia de modelo<select value={profile.sex_for_reference_model} onChange={(e) => setProfile({...profile, sex_for_reference_model: e.target.value as ProfileForm['sex_for_reference_model']})}><option value="">No informado</option><option value="female">Femenino</option><option value="male">Masculino</option><option value="not_specified">No especificado por la persona</option></select></label>
           <label>País de residencia (ISO 3166-1 alfa-2)<input maxLength={2} value={profile.country_code} onChange={(e) => setProfile({...profile, country_code: e.target.value.toUpperCase()})}/></label>
@@ -528,7 +569,7 @@ export default function App() {
           <BooleanSelect label="Diagnóstico declarado de enfermedad renal crónica" value={profile.has_chronic_kidney_disease} onChange={(v) => setProfile({...profile, has_chronic_kidney_disease: v})}/>
           <button disabled={busy}>Guardar perfil</button>
         </form></section>
-        <section className="panel" id="register-observation"><h2>Registrar observación</h2><form className="stack" onSubmit={addObservation}>
+        <section className="panel" id="register-observation"><div className="panel-heading"><div className="panel-title"><span className="panel-icon" aria-hidden="true"><Icon name="pulse" size={19} /></span><h2>Registrar observación</h2></div></div><form className="stack" onSubmit={addObservation}>
           <label>Parámetro<select value={observationCode} onChange={(e) => updateObservationCode(e.target.value)}>{Object.entries(observationOptions).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></label>
           <div className="field-row"><label>Valor<input type="number" step="any" min="0" required value={observationValue} onChange={(e) => setObservationValue(e.target.value)}/></label>
             <label>Unidad<select value={observationUnit} onChange={(e) => setObservationUnit(e.target.value)}>{currentUnits.map((unit) => <option key={unit}>{unit}</option>)}</select></label></div>
@@ -537,17 +578,17 @@ export default function App() {
           <button disabled={busy}>Registrar observación</button>
         </form></section>
       </div>
-      <section className="panel" id="events"><h2>Antecedentes cardiovasculares declarados</h2><p className="muted small">La procedencia mostrada es declarada por el titular; Psiquikam Risk no verifica la fuente ni valida clínicamente el antecedente.</p><form className="inline-form" onSubmit={addEvent}>
+      <section className="panel" id="events"><div className="panel-heading"><div className="panel-title"><span className="panel-icon" aria-hidden="true"><Icon name="history" size={19} /></span><h2>Antecedentes cardiovasculares declarados</h2></div></div><p className="muted small">La procedencia mostrada es declarada por el titular; Psiquikam Risk no verifica la fuente ni valida clínicamente el antecedente.</p><form className="inline-form" onSubmit={addEvent}>
         <label>Tipo de antecedente<select value={eventType} onChange={(e) => setEventType(e.target.value)}>{eventOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
         <label>Fecha (opcional)<input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)}/></label>
         <button disabled={busy}>Agregar antecedente</button>
       </form>
       <div className="simple-list">{eventList.length === 0 ? <p className="muted">No se han registrado antecedentes.</p> : eventList.map((item) => <div className="list-row" key={item.id}><span>{eventOptions.find(([code]) => code === item.event_type)?.[1] || item.event_type}</span><small>{item.event_date || 'Fecha no informada'} · {item.source === 'self_reported' ? 'Autodeclarado' : 'Origen atribuido: profesional'} · No verificado</small></div>)}</div></section>
-      <section className="panel" id="observations"><div className="panel-heading"><h2>Historial de observaciones</h2><div className="history-heading-actions"><span className="count">{observations.length}</span><button type="button" className="secondary small-button" disabled={observations.length === 0} onClick={exportObservationsCsv}>Descargar CSV</button></div></div><p className="muted small">La procedencia de cada observación es atribuida por el titular y no se verifica de forma independiente. Los valores no se validan clínicamente ni se interpretan de forma automática.</p>
+      <section className="panel" id="observations"><div className="panel-heading"><div className="panel-title"><span className="panel-icon" aria-hidden="true"><Icon name="list" size={19} /></span><h2>Historial de observaciones</h2></div><div className="history-heading-actions"><span className="count">{observations.length}</span><button type="button" className="secondary small-button" disabled={observations.length === 0} onClick={exportObservationsCsv}>Descargar CSV</button></div></div><p className="muted small">La procedencia de cada observación es atribuida por el titular y no se verifica de forma independiente. Los valores no se validan clínicamente ni se interpretan de forma automática.</p>
         {groupedObservations.length === 0 ? <p className="muted">Todavía no hay observaciones registradas.</p> : <div className="table-wrap"><table><thead><tr><th>Parámetro</th><th>Valor</th><th>Fecha</th><th>Origen</th><th></th></tr></thead><tbody>{groupedObservations.map((item) => <tr key={item.id}><td>{observationOptions[item.code]?.label || item.code}</td><td>{item.value} {item.unit}</td><td>{new Date(item.observed_at).toLocaleString('es-CO')}</td><td>{item.synthetic_demo ? 'Dato sintético de demostración' : item.source === 'manual' ? 'Ingreso manual' : item.source} · No verificado</td><td><button className="text-danger" disabled={busy} onClick={() => void archiveObservation(item.id)}>Archivar</button></td></tr>)}</tbody></table></div>}
       </section>
       <section className="panel" id="conditions">
-        <div className="panel-heading"><div><p className="eyebrow">REGISTRO DESCRIPTIVO</p><h2>Condiciones de salud declaradas</h2></div><span className="count">{conditions.length}</span></div>
+        <div className="panel-heading"><div className="panel-title"><span className="panel-icon" aria-hidden="true"><Icon name="flask" size={19} /></span><div><p className="eyebrow">REGISTRO DESCRIPTIVO</p><h2>Condiciones de salud declaradas</h2></div></div><span className="count">{conditions.length}</span></div>
         <p className="muted small">Registra condiciones comunicadas por el titular. El origen es autodeclarado y no se verifica clínicamente. El estado permite actualizar el registro sin borrar su trazabilidad.</p>
         <form className="condition-form" onSubmit={addCondition}>
           <label>Condición<select value={conditionCode} onChange={(e) => { const code = e.target.value; setConditionCode(code); setConditionDisplayName(conditionOptions.find(([item]) => item === code)?.[1] || ''); }}>
@@ -564,12 +605,15 @@ export default function App() {
         <p className="muted small">Las condiciones declaradas de enfermedad coronaria, enfermedad arterial periférica o diabetes pueden impedir la aplicación de un modelo restringido a prevención primaria. La elegibilidad se valida nuevamente {isServerMode() ? 'en el servidor' : 'en el propio navegador'} al calcular.</p>
       </section>
       <ObservationTrendChart observations={observations} />
-      <section className="privacy-actions"><div><strong>Vaciar el expediente</strong><p className="muted small">Elimina {isServerMode() ? 'del servidor' : 'de este navegador'} el perfil, las observaciones, las condiciones, los antecedentes y las estimaciones guardadas, incluido el expediente sintético. La cuenta y el consentimiento se conservan; podrás volver a cargar datos o el expediente sintético.</p></div><button className="danger-outline" disabled={busy || (!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0)} onClick={() => void clearWorkspace()}>Vaciar expediente</button></section>
-      <section className="privacy-actions"><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode() ? 'Los datos permanecen en la base de datos hasta que vacíes el expediente o elimines la cuenta.' : 'Los datos permanecen en este navegador hasta que vacíes el expediente o elimines la cuenta.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></section>
-      <section className="privacy-actions"><div><strong>Eliminar cuenta y datos</strong><p className="muted small">{isServerMode() ? 'Elimina del servidor la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos y auditoría). La acción no se puede deshacer.' : 'Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></section>
+      <section className="panel privacy-panel" aria-label="Privacidad y control de tus datos">
+        <div className="panel-heading"><div className="panel-title"><span className="panel-icon" aria-hidden="true"><Icon name="shield" size={19} /></span><h2>Privacidad y control de tus datos</h2></div></div>
+        <div className="privacy-row"><span className="privacy-icon" aria-hidden="true"><Icon name="refresh" size={18} /></span><div><strong>Vaciar el expediente</strong><p className="muted small">Elimina {isServerMode() ? 'del servidor' : 'de este navegador'} el perfil, las observaciones, las condiciones, los antecedentes y las estimaciones guardadas, incluido el expediente sintético. La cuenta y el consentimiento se conservan; podrás volver a cargar datos o el expediente sintético.</p></div><button className="danger-outline" disabled={busy || (!profileExists && observations.length === 0 && eventList.length === 0 && conditions.length === 0)} onClick={() => void clearWorkspace()}>Vaciar expediente</button></div>
+        <div className="privacy-row"><span className="privacy-icon" aria-hidden="true"><Icon name="x" size={18} /></span><div><strong>Retiro del consentimiento</strong><p className="muted small">Al retirar el consentimiento, el acceso al expediente de salud queda suspendido. {isServerMode() ? 'Los datos permanecen en la base de datos hasta que vacíes el expediente o elimines la cuenta.' : 'Los datos permanecen en este navegador hasta que vacíes el expediente o elimines la cuenta.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleConsent(false)}>Retirar consentimiento</button></div>
+        <div className="privacy-row"><span className="privacy-icon" aria-hidden="true"><Icon name="trash" size={18} /></span><div><strong>Eliminar cuenta y datos</strong><p className="muted small">{isServerMode() ? 'Elimina del servidor la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos, consentimientos y auditoría). La acción no se puede deshacer.' : 'Elimina de este navegador la cuenta y todo el expediente (perfil, observaciones, condiciones, antecedentes, cálculos y auditoría). No existe copia en ningún servidor y la acción no se puede deshacer.'}</p></div><button className="danger-outline" disabled={busy} onClick={() => void handleDeleteAccount()}>Eliminar cuenta y datos</button></div>
+      </section>
     </>}
     {policyOpen && <PolicyModal onClose={() => setPolicyOpen(false)}/>}
-    <footer>Psiquikam Risk · Versión 0.7.0-dev · {isServerMode() ? 'Modo servidor: los datos se guardan en la base de datos del servidor' : 'Modo local: los datos se guardan solo en este navegador'} · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
+    <footer>Psiquikam Risk · Versión 0.8.0-dev · {isServerMode() ? 'Modo servidor: los datos se guardan en la base de datos del servidor' : 'Modo local: los datos se guardan solo en este navegador'} · <button className="link-button" onClick={() => setPolicyOpen(true)}>Política de privacidad, avisos y fuentes</button></footer>
   </main>;
 }
 
