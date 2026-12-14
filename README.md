@@ -2,7 +2,7 @@
 
 **Aplicación web para registro y seguimiento personal de información cardiovascular, con funcionamiento completamente local en el navegador.**
 
-Versión de trabajo: **0.7.0-dev**. La aplicación publicada funciona sin servidor: cuentas, expediente y cálculos se procesan y persisten en el propio navegador (IndexedDB + Web Crypto), sin envío de datos. El repositorio incluye además una API Flask con PostgreSQL para autohospedaje con Docker Compose.
+Versión de trabajo: **0.8.0-dev**. La aplicación publicada funciona sin servidor: cuentas, expediente y cálculos se procesan y persisten en el propio navegador (IndexedDB + Web Crypto), sin envío de datos. El repositorio incluye además una API Flask con PostgreSQL para autohospedaje con Docker Compose.
 
 > **Uso informativo y educativo.** No es un dispositivo médico, no diagnostica, no prescribe tratamientos ni sustituye la valoración de un profesional de la salud. Los avisos de tratamiento de datos describen el funcionamiento de datos de la publicación: exclusivamente local en el modo predeterminado, o con servidor y base de datos en la versión alterna.
 

@@ -227,7 +227,7 @@ export function buildRiskReportHtml(calculation: RiskCalculation, generatedAt = 
       <ul class="edu-list">${educationCaution}</ul>
       <p>El modelo y su recalibración deben someterse a validación clínica, estadística y de software independiente antes de cualquier uso asistencial. Utilice únicamente datos sintéticos en esta versión.</p>
     </div>
-    <footer class="footer"><span>Psiquikam Risk · Informe generado desde la instantánea del cálculo</span><span>Versión de aplicación 0.7.0-dev · Página destinada a demostración</span></footer>
+    <footer class="footer"><span>Psiquikam Risk · Informe generado desde la instantánea del cálculo</span><span>Versión de aplicación 0.8.0-dev · Página destinada a demostración</span></footer>
   </main>
   <script>
     // Cableado embebido: funciona en la pestaña abierta, en el archivo
