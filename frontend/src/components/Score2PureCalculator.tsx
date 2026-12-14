@@ -4,6 +4,7 @@ import { riskApi, isServerMode } from '../api';
 import { openRiskReportWindow } from '../reports/riskReport';
 import RiskEducationBlock from './RiskEducationBlock';
 import { buildScore2Education } from './riskEducation';
+import { Collapsible, Icon } from './ui';
 import type {
   HealthCondition,
   MeasurementSourceSnapshot,
@@ -289,12 +290,14 @@ export default function Score2PureCalculator({ profile, observations, events, co
       <span className="score2-version">Modelo v1.0.0</span>
     </div>
 
-    <div className="score2-model-note">
+    <div className="score2-scope">
       <strong>Alcance de esta versión</strong>
       <p>Adultos de 40–69 años con hipertensión arterial declarada —primaria, secundaria o en estudio—, sin diabetes. Requiere colesterol total, HDL y presión sistólica. Sin antecedentes cardiovasculares la estimación queda en prevención primaria; con antecedentes registrados se guarda en contexto de prevención secundaria (riesgo muy alto por definición).</p>
-      <p className="muted small">El cálculo utiliza la fecha de nacimiento, el sexo para referencia del modelo y el tabaquismo registrados en tu perfil. No modifica ni reemplaza esos datos.</p>
-      <p className="muted small">Esta versión implementa SCORE2-PURE siguiendo la recomendación del IETS para adultos con hipertensión arterial, y admite hipertensión primaria, secundaria o en estudio: los casos con antecedente cardiovascular se guardan con contexto de prevención secundaria. No implementa SCORE2-LAC (publicado en 2026), que constituye un modelo distinto y requiere una versión y validación independientes.</p>
-      <p className="muted small">Los rangos de PAS (90–200 mmHg) y colesterol total (115–347 mg/dL) respetan los límites de inclusión descritos en la validación PURE-Colombia; no son umbrales diagnósticos ni terapéuticos.</p>
+      <Collapsible summary="Notas técnicas del modelo">
+        <p className="muted small">El cálculo utiliza la fecha de nacimiento, el sexo para referencia del modelo y el tabaquismo registrados en tu perfil. No modifica ni reemplaza esos datos.</p>
+        <p className="muted small">Esta versión implementa SCORE2-PURE siguiendo la recomendación del IETS para adultos con hipertensión arterial, y admite hipertensión primaria, secundaria o en estudio: los casos con antecedente cardiovascular se guardan con contexto de prevención secundaria. No implementa SCORE2-LAC (publicado en 2026), que constituye un modelo distinto y requiere una versión y validación independientes.</p>
+        <p className="muted small">Los rangos de PAS (90–200 mmHg) y colesterol total (115–347 mg/dL) respetan los límites de inclusión descritos en la validación PURE-Colombia; no son umbrales diagnósticos ni terapéuticos.</p>
+      </Collapsible>
     </div>
 
     {clientEligibilityNotes.length > 0 && <div className="score2-eligibility" role="status">
@@ -383,23 +386,21 @@ export default function Score2PureCalculator({ profile, observations, events, co
         </div>
       </div>
       {education && <RiskEducationBlock education={education} />}
-      <div className="score2-source-summary">
-        <strong>Procedencia de variables utilizadas en esta estimación</strong>
-        {originFields.map(([label, field, source]) => <div key={field}><span>{label}</span><span>{sourceSummary(source)}</span></div>)}
-      </div>
+      <Collapsible summary="Procedencia de variables utilizadas en esta estimación" className="score2-source-summary">
+        {originFields.map(([label, field, source]) => <div key={field} className="score2-source-row"><span>{label}</span><span>{sourceSummary(source)}</span></div>)}
+      </Collapsible>
     </div>}
 
-    <div className="score2-disclaimer">
-      <strong>Interpretación y limitaciones</strong>
+    <Collapsible summary="Interpretación y limitaciones" className="score2-disclaimer">
       <p>El porcentaje es una estimación poblacional, no un diagnóstico ni una probabilidad individual cierta. La interpretación educativa mostrada arriba (sentido del número, comparación de referencia, factores y orientaciones generales) no constituye una categorización clínica ni una prescripción terapéutica, y no sustituye la valoración clínica. En contexto de prevención secundaria (antecedente cardiovascular registrado) el porcentaje no sustituye la clasificación de riesgo muy alto que las guías asignan por definición a la enfermedad cardiovascular establecida. La versión actual no incorpora enfermedad renal crónica ni otros modificadores clínicos no incluidos en las variables del modelo.</p>
       <p>La validación principal de PURE-Colombia excluyó a quienes usaban estatinas al inicio; el estudio informó análisis de sensibilidad que incluyó a estas personas. Cuando se declara uso actual de estatinas, el resultado debe interpretarse con cautela adicional.</p>
       <p className="muted small">La implementación aplica SCORE2 en región de alto riesgo, seguida del factor de recalibración de PURE-Colombia: 0,75 para mujeres y 0,61 para hombres. Debe someterse a validación clínica y de software antes de uso asistencial.</p>
-    </div>
+    </Collapsible>
 
     <div className="score2-history">
       <div className="panel-heading"><h3>Historial de estimaciones</h3><span className="count">{history.length}</span></div>
       <div className="score2-history-actions">
-        <button type="button" className="secondary small-button" onClick={exportHistoryCsv} disabled={history.length === 0}>Descargar historial CSV</button>
+        <button type="button" className="secondary small-button" onClick={exportHistoryCsv} disabled={history.length === 0}><Icon name="download" size={15} />Descargar historial CSV</button>
         <button type="button" className="secondary small-button" onClick={() => {
           if (!latestResult) return;
           const outcome = openRiskReportWindow(latestResult);
@@ -407,7 +408,7 @@ export default function Score2PureCalculator({ profile, observations, events, co
           setMessage(outcome === 'opened'
             ? 'Informe abierto en una pestaña nueva. Usa el botón «Imprimir / Guardar como PDF» del informe para generar el archivo PDF.'
             : 'El navegador bloqueó la pestaña nueva: se descargó el informe HTML imprimible. Ábrelo y usa «Imprimir / Guardar como PDF» para generar el archivo PDF.');
-        }} disabled={!latestResult}>Generar informe PDF</button>
+        }} disabled={!latestResult}><Icon name="file" size={15} />Generar informe PDF</button>
       </div>
       {history.length === 0 ? <p className="muted small">Todavía no hay cálculos guardados.</p> : <div className="table-wrap"><table>
         <thead><tr><th>Fecha</th><th>Estimación</th><th>Modelo</th><th>Edad</th><th></th></tr></thead>
